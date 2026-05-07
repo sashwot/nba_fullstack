@@ -1,0 +1,136 @@
+# NBA Win Predictor — Full Stack
+
+React + FastAPI + MySQL + XGBoost
+
+## Project Structure
+
+```
+nba_fullstack/
+├── backend/
+│   ├── main.py                  # FastAPI app entry
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   ├── .env.example             # copy to .env and fill in
+│   ├── core/
+│   │   ├── config.py            # settings / env vars
+│   │   ├── database.py          # SQLAlchemy + MySQL
+│   │   └── auth.py              # JWT auth utilities
+│   ├── models/
+│   │   ├── user.py              # User table
+│   │   └── prediction.py        # Prediction table
+│   ├── schemas/
+│   │   ├── user.py              # Pydantic schemas
+│   │   └── prediction.py
+│   ├── routers/
+│   │   ├── auth.py              # /api/auth/*
+│   │   └── predictions.py       # /api/predictions/*
+│   └── nba_model/               # ← copy from nba_predictor_saas
+│       ├── xgb_model.pkl
+│       ├── feature_cols.pkl
+│       ├── feature_ranges.pkl
+│       └── schema.json
+├── frontend/
+│   ├── src/
+│   │   ├── api/client.js        # Axios + interceptors
+│   │   ├── hooks/useAuth.js     # Zustand auth store
+│   │   ├── components/Layout.jsx
+│   │   └── pages/
+│   │       ├── Login.jsx
+│   │       ├── Register.jsx
+│   │       ├── Dashboard.jsx
+│   │       ├── Predict.jsx
+│   │       └── History.jsx
+│   ├── Dockerfile
+│   └── nginx.conf
+└── docker-compose.yml
+```
+
+## Quick Start (Local Dev)
+
+### 1. MySQL
+```bash
+# Option A: Docker
+docker run -d --name nba_mysql \
+  -e MYSQL_ROOT_PASSWORD=yourpassword \
+  -e MYSQL_DATABASE=nba_predictor \
+  -p 3306:3306 mysql:8.0
+
+# Option B: local MySQL
+mysql -u root -p -e "CREATE DATABASE nba_predictor;"
+```
+
+### 2. Backend
+```bash
+cd backend
+
+# copy model files from nba_predictor_saas
+cp -r ../nba_predictor_saas/nba_model ./nba_model
+
+# env
+cp .env.example .env
+# edit .env with your DB credentials
+
+# install + run
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+
+### 3. Frontend
+```bash
+cd frontend
+npm install
+npm run dev
+# → http://localhost:5173
+```
+
+## Full Stack with Docker
+```bash
+# copy model files first
+cp -r nba_predictor_saas/nba_model backend/nba_model
+
+docker-compose up --build
+# frontend → http://localhost:5173
+# backend  → http://localhost:8000/docs
+```
+
+## API Endpoints
+
+| Method | Endpoint                    | Auth | Description             |
+|--------|-----------------------------|------|-------------------------|
+| POST   | /api/auth/register          | No   | Create account          |
+| POST   | /api/auth/login             | No   | Login, get JWT          |
+| GET    | /api/users/me               | Yes  | Current user profile    |
+| POST   | /api/predictions/predict    | Yes  | Run prediction, save    |
+| GET    | /api/predictions/history    | Yes  | Paginated history       |
+| GET    | /api/predictions/stats      | Yes  | User stats              |
+| DELETE | /api/predictions/{id}       | Yes  | Delete a prediction     |
+
+## MySQL Schema (auto-created)
+
+```sql
+CREATE TABLE users (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  username VARCHAR(100) UNIQUE NOT NULL,
+  hashed_pw VARCHAR(255) NOT NULL,
+  is_active BOOLEAN DEFAULT TRUE,
+  is_admin BOOLEAN DEFAULT FALSE,
+  created_at DATETIME,
+  updated_at DATETIME
+);
+
+CREATE TABLE predictions (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  user_id INT REFERENCES users(id),
+  home_team VARCHAR(100),
+  away_team VARCHAR(100),
+  home_win_probability FLOAT,
+  away_win_probability FLOAT,
+  predicted_winner VARCHAR(100),
+  confidence VARCHAR(20),
+  input_features JSON,
+  model_version VARCHAR(20),
+  created_at DATETIME
+);
+```
