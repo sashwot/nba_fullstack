@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     DB_HOST: str = "localhost"
     DB_PORT: int = 3306
     DB_USER: str = "root"
-    DB_PASSWORD: str = "yourpassword"
+    DB_PASSWORD: str = "NbaPredictor@123"
     DB_NAME: str = "nba_predictor"
     SECRET_KEY: str = "change-this-secret"
     ALGORITHM: str = "HS256"
