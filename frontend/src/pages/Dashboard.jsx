@@ -4,6 +4,11 @@ import { getStats, getHistory } from '../api/client'
 import useAuthStore from '../hooks/useAuth'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 
+const MODEL_ACCURACY = [
+  { name: 'XGBoost', version: 'v1.0.0', accuracy: '77.4%', color: 'var(--success)' },
+  { name: 'Combined RF + XGB + NN', version: 'combined-v1', accuracy: '87.5%', color: 'var(--accent)' },
+]
+
 export default function Dashboard() {
   const { user }          = useAuthStore()
   const [stats, setStats] = useState(null)
@@ -113,9 +118,14 @@ export default function Dashboard() {
             background: 'var(--card)', border: '1px solid var(--border)',
             borderRadius: 10, padding: '1.25rem',
           }}>
-            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>Model</div>
-            <div style={{ fontSize: 13, fontWeight: 500 }}>XGBoost v1.0.0</div>
-            <div style={{ fontSize: 12, color: 'var(--success)', marginTop: 4 }}>● 77.4% accuracy</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 12 }}>Model accuracy</div>
+            {MODEL_ACCURACY.map(model => (
+              <div key={model.name} style={{ marginBottom: model.name === 'XGBoost' ? 12 : 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 500 }}>{model.name}</div>
+                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{model.version}</div>
+                <div style={{ fontSize: 12, color: model.color, marginTop: 4 }}>● {model.accuracy} accuracy</div>
+              </div>
+            ))}
           </div>
         </div>
       </div>

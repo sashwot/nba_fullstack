@@ -49,6 +49,7 @@ const TEAM_STATS = {
 export default function Predict() {
   const [homeTeam, setHomeTeam] = useState('')
   const [awayTeam, setAwayTeam] = useState('')
+  const [modelType, setModelType] = useState('xgboost')
   const [restDays, setRestDays] = useState(2)
   const [b2b, setB2b]           = useState(0)
   const [result, setResult]     = useState(null)
@@ -59,6 +60,7 @@ export default function Predict() {
     const a = TEAM_STATS[awayTeam]
     return {
       home_team: homeTeam, away_team: awayTeam,
+      model_type: modelType,
       NET_RTG_DIFF: h.net - a.net,
       WIN_PCT_DIFF: (h.w - a.w) / 82,
       FG_PCT_DIFF:  h.fg  - a.fg,
@@ -145,6 +147,13 @@ export default function Predict() {
 
       {/* Context */}
       <div style={{ ...cardStyle, marginBottom: 24, display: 'flex', gap: 32, alignItems: 'center' }}>
+        <div>
+          <div style={sectionLabel}>Model</div>
+          <select value={modelType} onChange={e => { setModelType(e.target.value); setResult(null) }} style={{ ...selectStyle, width: 190 }}>
+            <option value="xgboost">XGBoost</option>
+            <option value="combined">Combined RF + XGB + NN</option>
+          </select>
+        </div>
         <div>
           <div style={sectionLabel}>Rest days (home)</div>
           <select value={restDays} onChange={e => setRestDays(Number(e.target.value))} style={{ ...selectStyle, width: 140 }}>

@@ -5,6 +5,10 @@ from core.auth import get_current_user
 from models.user import User
 from models.prediction import Prediction
 from schemas.prediction import PredictionRequest, PredictionResponse, PredictionHistory
+from combined_model import (
+    build_prediction_features as build_combined_features,
+    load_combined_artifacts,
+)
 import joblib, os, pandas as pd, json
 
 router = APIRouter(prefix="/api/predictions", tags=["predictions"])
@@ -12,10 +16,14 @@ router = APIRouter(prefix="/api/predictions", tags=["predictions"])
 # Load model artifacts
 BASE          = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "nba_model")
 DATA_PATH     = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "nba_games.csv")
-model         = joblib.load(f"{BASE}/xgb_model.pkl")
+xgb_model     = joblib.load(f"{BASE}/xgb_model.pkl")
 feature_cols  = joblib.load(f"{BASE}/feature_cols.pkl")
 with open(f"{BASE}/schema.json") as f:
     schema = json.load(f)
+
+combined_model = None
+combined_feature_cols = None
+combined_schema = None
 
 TEAM_NAME_TO_CODE = {
     "Atlanta Hawks": "ATL",
@@ -126,8 +134,26 @@ def build_model_features(req: PredictionRequest) -> pd.DataFrame:
     return pd.DataFrame([features])[feature_cols]
 
 def run_model(req: PredictionRequest) -> dict:
-    input_df = build_model_features(req)
-    prob = model.predict_proba(input_df)[0]
+    global combined_model, combined_feature_cols, combined_schema
+
+    if req.model_type == "combined":
+        try:
+            if combined_model is None:
+                combined_model, combined_feature_cols, combined_schema = load_combined_artifacts()
+            input_df = build_combined_features(req.home_team, req.away_team, combined_feature_cols)
+            prob = combined_model.predict_proba(input_df)[0]
+            model_version = combined_schema["version"]
+        except FileNotFoundError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail="Combined model is not trained yet. Run `python3 combined_model.py` in backend.",
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    else:
+        input_df = build_model_features(req)
+        prob = xgb_model.predict_proba(input_df)[0]
+        model_version = schema["version"]
 
     home_prob = round(float(prob[1]), 4)
     away_prob = round(float(prob[0]), 4)
@@ -141,7 +167,7 @@ def run_model(req: PredictionRequest) -> dict:
         "away_win_probability": away_prob,
         "predicted_winner"    : winner,
         "confidence"          : confidence,
-        "model_version"       : schema["version"],
+        "model_version"       : model_version,
     }
 
 @router.post("/predict", response_model=PredictionResponse)

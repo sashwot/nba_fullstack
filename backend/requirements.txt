@@ -9,6 +9,7 @@ nba_api==1.11.4
 pydantic==2.7.1
 pydantic-settings==2.2.1
 python-dotenv==1.0.1
+requests==2.32.3
 sqlalchemy==2.0.30
 pymysql==1.1.0
 cryptography==42.0.7

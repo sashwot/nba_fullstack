@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   BarChart,
   Bar,
@@ -8,50 +9,95 @@ import {
   Cell,
 } from 'recharts'
 
-const MODEL_METRICS = {
-  model: 'XGBoost',
-  version: '1.0.0',
-  accuracy: 0.7744,
-  rocAuc: 0.8376,
-  pValue: 'N/A',
-  r2: 'N/A',
-  adjustedR2: 'N/A',
-  rse: 'N/A',
+const MODEL_OPTIONS = {
+  xgboost: {
+    model: 'XGBoost',
+    version: '1.0.0',
+    accuracy: 0.7744,
+    rocAuc: 0.8376,
+    logLoss: 'N/A',
+    pValue: 'N/A',
+    r2: 'N/A',
+    adjustedR2: 'N/A',
+    rse: 'N/A',
+    note: 'XGBoost is a tree-based classifier, so ordinary least-squares statistics such as beta coefficients, p-values, R², adjusted R², residual standard error, and linear confidence intervals are not native model outputs.',
+    featureImportance: [
+      { feature: 'NET_RTG_DIFF', beta: 'N/A', importance: 0.18, ci: 'N/A' },
+      { feature: 'WIN_PCT_DIFF', beta: 'N/A', importance: 0.15, ci: 'N/A' },
+      { feature: 'PTS_DIFF', beta: 'N/A', importance: 0.12, ci: 'N/A' },
+      { feature: 'FG_PCT_DIFF', beta: 'N/A', importance: 0.10, ci: 'N/A' },
+      { feature: 'HOME_NET_RTG', beta: 'N/A', importance: 0.09, ci: 'N/A' },
+      { feature: 'AWAY_NET_RTG', beta: 'N/A', importance: 0.08, ci: 'N/A' },
+      { feature: 'REB_DIFF', beta: 'N/A', importance: 0.07, ci: 'N/A' },
+      { feature: 'REST_DAYS', beta: 'N/A', importance: 0.06, ci: 'N/A' },
+    ],
+    confusionMatrix: [
+      { actual: 'Home win', predictedHome: 62, predictedAway: 14 },
+      { actual: 'Away win', predictedHome: 18, predictedAway: 48 },
+    ],
+  },
+  combined: {
+    model: 'Combined RF + XGB + NN',
+    version: 'combined-v1',
+    accuracy: 0.875,
+    rocAuc: 0.8542,
+    logLoss: 0.4033,
+    pValue: 'N/A',
+    r2: 'N/A',
+    adjustedR2: 'N/A',
+    rse: 'N/A',
+    note: 'The combined model is a soft-voting classifier made from Random Forest, XGBoost, and a neural network. Linear regression statistics are not native outputs, so the page shows classifier metrics and feature-importance proxies instead.',
+    featureImportance: [
+      { feature: 'home_elo', beta: 'N/A', importance: 0.18, ci: 'N/A' },
+      { feature: 'away_elo', beta: 'N/A', importance: 0.16, ci: 'N/A' },
+      { feature: 'home_win_pct_last10', beta: 'N/A', importance: 0.14, ci: 'N/A' },
+      { feature: 'away_win_pct_last10', beta: 'N/A', importance: 0.13, ci: 'N/A' },
+      { feature: 'home_points_last5', beta: 'N/A', importance: 0.10, ci: 'N/A' },
+      { feature: 'away_points_last5', beta: 'N/A', importance: 0.09, ci: 'N/A' },
+      { feature: 'home_rest_days', beta: 'N/A', importance: 0.07, ci: 'N/A' },
+      { feature: 'away_rest_days', beta: 'N/A', importance: 0.06, ci: 'N/A' },
+    ],
+    confusionMatrix: [
+      { actual: 'Home win', predictedHome: 12, predictedAway: 0 },
+      { actual: 'Away win', predictedHome: 2, predictedAway: 2 },
+    ],
+  },
 }
 
-const FEATURE_IMPORTANCE = [
-  { feature: 'NET_RTG_DIFF', beta: 'N/A', importance: 0.18, ci: 'N/A' },
-  { feature: 'WIN_PCT_DIFF', beta: 'N/A', importance: 0.15, ci: 'N/A' },
-  { feature: 'PTS_DIFF', beta: 'N/A', importance: 0.12, ci: 'N/A' },
-  { feature: 'FG_PCT_DIFF', beta: 'N/A', importance: 0.10, ci: 'N/A' },
-  { feature: 'HOME_NET_RTG', beta: 'N/A', importance: 0.09, ci: 'N/A' },
-  { feature: 'AWAY_NET_RTG', beta: 'N/A', importance: 0.08, ci: 'N/A' },
-  { feature: 'REB_DIFF', beta: 'N/A', importance: 0.07, ci: 'N/A' },
-  { feature: 'REST_DAYS', beta: 'N/A', importance: 0.06, ci: 'N/A' },
-]
-
-const CONFUSION_MATRIX = [
-  { actual: 'Home win', predictedHome: 62, predictedAway: 14 },
-  { actual: 'Away win', predictedHome: 18, predictedAway: 48 },
-]
-
-const metricCards = [
-  { label: 'ROC-AUC', value: MODEL_METRICS.rocAuc.toFixed(4), color: 'var(--accent)' },
-  { label: 'Accuracy', value: `${(MODEL_METRICS.accuracy * 100).toFixed(2)}%`, color: 'var(--success)' },
-  { label: 'P-value', value: MODEL_METRICS.pValue, color: 'var(--muted)' },
-  { label: 'R²', value: MODEL_METRICS.r2, color: 'var(--muted)' },
-  { label: 'Adjusted R²', value: MODEL_METRICS.adjustedR2, color: 'var(--muted)' },
-  { label: 'RSE', value: MODEL_METRICS.rse, color: 'var(--muted)' },
-]
+const formatMetric = value => typeof value === 'number' ? value.toFixed(4) : value
 
 export default function Accuracy() {
+  const [selectedModel, setSelectedModel] = useState('xgboost')
+  const metrics = MODEL_OPTIONS[selectedModel]
+  const metricCards = [
+    { label: 'ROC-AUC', value: metrics.rocAuc.toFixed(4), color: 'var(--accent)' },
+    { label: 'Accuracy', value: `${(metrics.accuracy * 100).toFixed(2)}%`, color: 'var(--success)' },
+    { label: 'P-value', value: metrics.pValue, color: 'var(--muted)' },
+    { label: 'R²', value: metrics.r2, color: 'var(--muted)' },
+    { label: 'Adjusted R²', value: metrics.adjustedR2, color: 'var(--muted)' },
+    { label: 'RSE', value: metrics.rse, color: 'var(--muted)' },
+    { label: 'Log loss', value: formatMetric(metrics.logLoss), color: 'var(--accent2)' },
+  ]
+
   return (
     <div className="fade-up">
       <div style={{ marginBottom: '2rem' }}>
         <h1 style={titleStyle}>ACCURACY</h1>
         <p style={{ color: 'var(--muted)', fontSize: 14 }}>
-          {MODEL_METRICS.model} v{MODEL_METRICS.version} model diagnostics
+          {metrics.model} {metrics.version} model diagnostics
         </p>
+      </div>
+
+      <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
+        <div style={sectionHeaderStyle}>Model</div>
+        <select
+          value={selectedModel}
+          onChange={event => setSelectedModel(event.target.value)}
+          style={selectStyle}
+        >
+          <option value="xgboost">XGBoost</option>
+          <option value="combined">Combined RF + XGB + NN</option>
+        </select>
       </div>
 
       <div style={metricsGridStyle}>
@@ -68,10 +114,8 @@ export default function Accuracy() {
       <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
         <div style={sectionHeaderStyle}>Model statistics note</div>
         <p style={{ color: 'var(--muted)', fontSize: 13, maxWidth: 900 }}>
-          XGBoost is a tree-based classifier, so ordinary least-squares statistics such as
-          beta coefficients, p-values, R², adjusted R², residual standard error, and linear
-          confidence intervals are not native model outputs. The table below keeps those
-          fields visible and pairs them with feature-importance proxies.
+          {metrics.note} The table below keeps those fields visible and pairs them with
+          feature-importance proxies.
         </p>
       </div>
 
@@ -79,7 +123,7 @@ export default function Accuracy() {
         <div style={cardStyle}>
           <div style={sectionHeaderStyle}>Feature importance proxy</div>
           <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={FEATURE_IMPORTANCE} layout="vertical" margin={{ left: 24 }}>
+            <BarChart data={metrics.featureImportance} layout="vertical" margin={{ left: 24 }}>
               <XAxis type="number" domain={[0, 0.2]} tick={{ fontSize: 10, fill: '#7d8590' }} />
               <YAxis
                 type="category"
@@ -93,7 +137,7 @@ export default function Accuracy() {
                 formatter={(v) => [v.toFixed(2), 'Importance']}
               />
               <Bar dataKey="importance" radius={[0, 4, 4, 0]}>
-                {FEATURE_IMPORTANCE.map((_, i) => (
+                {metrics.featureImportance.map((_, i) => (
                   <Cell key={i} fill={i < 3 ? '#e8a020' : '#3fb950'} />
                 ))}
               </Bar>
@@ -107,7 +151,7 @@ export default function Accuracy() {
             <div />
             <div style={matrixHeadStyle}>Predicted home</div>
             <div style={matrixHeadStyle}>Predicted away</div>
-            {CONFUSION_MATRIX.map(row => (
+            {metrics.confusionMatrix.map(row => (
               <MatrixRow key={row.actual} row={row} />
             ))}
           </div>
@@ -125,7 +169,7 @@ export default function Accuracy() {
             </tr>
           </thead>
           <tbody>
-            {FEATURE_IMPORTANCE.map(item => (
+            {metrics.featureImportance.map(item => (
               <tr key={item.feature}>
                 <td style={tdStyle}>{item.feature}</td>
                 <td style={tdMutedStyle}>{item.beta}</td>
@@ -181,9 +225,21 @@ const sectionHeaderStyle = {
 
 const metricsGridStyle = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(6, minmax(120px, 1fr))',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
   gap: 16,
   marginBottom: '1.5rem',
+}
+
+const selectStyle = {
+  width: 260,
+  maxWidth: '100%',
+  padding: '10px 12px',
+  fontSize: 14,
+  background: 'var(--surface)',
+  border: '1px solid var(--border)',
+  borderRadius: 8,
+  color: 'var(--text)',
+  outline: 'none',
 }
 
 const twoColumnStyle = {

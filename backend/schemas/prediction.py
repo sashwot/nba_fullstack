@@ -1,10 +1,13 @@
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 class PredictionRequest(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
+
     home_team       : str
     away_team       : str
+    model_type      : Literal["xgboost", "combined"] = "xgboost"
     NET_RTG_DIFF    : float
     WIN_PCT_DIFF    : float
     FG_PCT_DIFF     : float
@@ -42,6 +45,8 @@ class PredictionRequest(BaseModel):
         return v
 
 class PredictionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
+
     id                   : Optional[int] = None
     home_team            : str
     away_team            : str
@@ -51,9 +56,6 @@ class PredictionResponse(BaseModel):
     confidence           : str
     model_version        : str
     created_at           : Optional[datetime] = None
-
-    class Config:
-        from_attributes = True
 
 class PredictionHistory(BaseModel):
     predictions : list[PredictionResponse]
