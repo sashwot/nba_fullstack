@@ -5,6 +5,7 @@ scikit-learn==1.4.2
 pandas==2.2.2
 numpy==1.26.4
 joblib==1.4.2
+nba_api==1.11.4
 pydantic==2.7.1
 pydantic-settings==2.2.1
 python-dotenv==1.0.1

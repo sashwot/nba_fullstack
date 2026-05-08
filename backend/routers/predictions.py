@@ -11,15 +11,123 @@ router = APIRouter(prefix="/api/predictions", tags=["predictions"])
 
 # Load model artifacts
 BASE          = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "nba_model")
+DATA_PATH     = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "nba_games.csv")
 model         = joblib.load(f"{BASE}/xgb_model.pkl")
 feature_cols  = joblib.load(f"{BASE}/feature_cols.pkl")
 with open(f"{BASE}/schema.json") as f:
     schema = json.load(f)
 
+TEAM_NAME_TO_CODE = {
+    "Atlanta Hawks": "ATL",
+    "Boston Celtics": "BOS",
+    "Brooklyn Nets": "BKN",
+    "Charlotte Hornets": "CHA",
+    "Chicago Bulls": "CHI",
+    "Cleveland Cavaliers": "CLE",
+    "Dallas Mavericks": "DAL",
+    "Denver Nuggets": "DEN",
+    "Detroit Pistons": "DET",
+    "Golden State Warriors": "GSW",
+    "Houston Rockets": "HOU",
+    "Indiana Pacers": "IND",
+    "LA Clippers": "LAC",
+    "LA Lakers": "LAL",
+    "Los Angeles Clippers": "LAC",
+    "Los Angeles Lakers": "LAL",
+    "Memphis Grizzlies": "MEM",
+    "Miami Heat": "MIA",
+    "Milwaukee Bucks": "MIL",
+    "Minnesota Timberwolves": "MIN",
+    "New Orleans Pelicans": "NOP",
+    "New York Knicks": "NYK",
+    "Oklahoma City Thunder": "OKC",
+    "Orlando Magic": "ORL",
+    "Philadelphia 76ers": "PHI",
+    "Phoenix Suns": "PHX",
+    "Portland Trail Blazers": "POR",
+    "Sacramento Kings": "SAC",
+    "San Antonio Spurs": "SAS",
+    "Toronto Raptors": "TOR",
+    "Utah Jazz": "UTA",
+    "Washington Wizards": "WAS",
+}
+
+
+def team_code(team: str) -> str:
+    return TEAM_NAME_TO_CODE.get(team, team).upper()
+
+
+def add_latest_elo(df, k=20, initial_rating=1500):
+    ratings = {}
+
+    for _, row in df.iterrows():
+        home = row["home_team"]
+        away = row["away_team"]
+        ratings.setdefault(home, initial_rating)
+        ratings.setdefault(away, initial_rating)
+
+        home_elo = ratings[home]
+        away_elo = ratings[away]
+        expected_home = 1 / (1 + 10 ** ((away_elo - home_elo) / 400))
+        actual_home = int(row["home_points"] > row["away_points"])
+
+        ratings[home] += k * (actual_home - expected_home)
+        ratings[away] += k * ((1 - actual_home) - (1 - expected_home))
+
+    return ratings
+
+
+def build_model_features(req: PredictionRequest) -> pd.DataFrame:
+    df = pd.read_csv(DATA_PATH)
+    if df.empty:
+        raise HTTPException(status_code=500, detail="NBA game data is empty. Refresh model data first.")
+
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values("date").reset_index(drop=True)
+
+    home = team_code(req.home_team)
+    away = team_code(req.away_team)
+    teams = set(df["home_team"]).union(df["away_team"])
+
+    if home not in teams:
+        raise HTTPException(status_code=400, detail=f"No game history found for home team: {req.home_team}")
+    if away not in teams:
+        raise HTTPException(status_code=400, detail=f"No game history found for away team: {req.away_team}")
+
+    home_games = df[df["home_team"] == home].tail(10)
+    away_games = df[df["away_team"] == away].tail(10)
+
+    if len(home_games) < 5 or len(away_games) < 5:
+        raise HTTPException(
+            status_code=400,
+            detail="Not enough recent home/away history for these teams. Refresh with more games.",
+        )
+
+    latest_date = df["date"].max()
+    last_home_date = df[(df["home_team"] == home) | (df["away_team"] == home)]["date"].max()
+    last_away_date = df[(df["home_team"] == away) | (df["away_team"] == away)]["date"].max()
+    ratings = add_latest_elo(df)
+
+    features = {
+        "home_points_last5": home_games.tail(5)["home_points"].mean(),
+        "away_points_last5": away_games.tail(5)["away_points"].mean(),
+        "home_rebounds_last5": home_games.tail(5)["home_rebounds"].mean(),
+        "away_rebounds_last5": away_games.tail(5)["away_rebounds"].mean(),
+        "home_turnovers_last5": home_games.tail(5)["home_turnovers"].mean(),
+        "away_turnovers_last5": away_games.tail(5)["away_turnovers"].mean(),
+        "home_win_pct_last10": (home_games["home_points"] > home_games["away_points"]).mean(),
+        "away_win_pct_last10": (away_games["away_points"] > away_games["home_points"]).mean(),
+        "home_rest_days": max(int((latest_date - last_home_date).days), 0),
+        "away_rest_days": max(int((latest_date - last_away_date).days), 0),
+        "home_elo": ratings.get(home, 1500),
+        "away_elo": ratings.get(away, 1500),
+    }
+
+    return pd.DataFrame([features])[feature_cols]
+
 def run_model(req: PredictionRequest) -> dict:
-    data = {k: getattr(req, k) for k in feature_cols if hasattr(req, k)}
-    df   = pd.DataFrame([data])[feature_cols]
-    prob = model.predict_proba(df)[0]
+    input_df = build_model_features(req)
+    prob = model.predict_proba(input_df)[0]
 
     home_prob = round(float(prob[1]), 4)
     away_prob = round(float(prob[0]), 4)

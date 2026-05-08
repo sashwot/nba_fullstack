@@ -1,0 +1,753 @@
+import pandas as pd
+import numpy as np
+import joblib
+import argparse
+import time
+from pathlib import Path
+import requests
+from requests import RequestException
+
+from sklearn.model_selection import TimeSeriesSplit, RandomizedSearchCV
+from sklearn.metrics import accuracy_score, roc_auc_score, log_loss
+from sklearn.base import clone
+from xgboost import XGBClassifier
+
+
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_DIR = BASE_DIR / "nba_model"
+MODEL_DIR.mkdir(exist_ok=True)
+
+
+# =====================================================
+# LOAD DATA
+# =====================================================
+# Replace with your historical NBA dataset
+# Required example columns:
+# date, home_team, away_team,
+# home_points, away_points,
+# home_rebounds, away_rebounds,
+# home_turnovers, away_turnovers
+#
+# You can also add:
+# rest days, injuries, elo, vegas odds, etc.
+# =====================================================
+
+DATA_PATH = BASE_DIR / "data" / "nba_games.csv"
+DEFAULT_SEASONS = ["2025-26"]
+NBA_SCHEDULE_URL = "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json"
+
+REQUIRED_COLUMNS = [
+    "date",
+    "home_team",
+    "away_team",
+    "home_points",
+    "away_points",
+    "home_rebounds",
+    "away_rebounds",
+    "home_turnovers",
+    "away_turnovers",
+]
+
+NBA_STATS_HEADERS = {
+    "Host": "stats.nba.com",
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Connection": "keep-alive",
+    "Origin": "https://www.nba.com",
+    "Referer": "https://www.nba.com/",
+    "x-nba-stats-origin": "stats",
+    "x-nba-stats-token": "true",
+}
+
+
+def boxscore_to_training_row(box_game):
+    home_team = box_game.get("homeTeam", {})
+    away_team = box_game.get("awayTeam", {})
+    home_stats = home_team.get("statistics", {})
+    away_stats = away_team.get("statistics", {})
+
+    if not home_stats or not away_stats:
+        return None
+
+    return {
+        "date": box_game.get("gameEt", box_game.get("gameTimeLocal", ""))[:10],
+        "home_team": home_team["teamTricode"],
+        "away_team": away_team["teamTricode"],
+        "home_points": int(home_stats["points"]),
+        "away_points": int(away_stats["points"]),
+        "home_rebounds": int(home_stats["reboundsTotal"]),
+        "away_rebounds": int(away_stats["reboundsTotal"]),
+        "home_turnovers": int(home_stats["turnoversTotal"]),
+        "away_turnovers": int(away_stats["turnoversTotal"]),
+    }
+
+
+def save_games_csv(df):
+    df = df.copy()
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.drop_duplicates(subset=["date", "home_team", "away_team"])
+    df = df.sort_values(["date", "home_team", "away_team"]).reset_index(drop=True)
+    df["date"] = df["date"].dt.strftime("%Y-%m-%d")
+
+    DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(DATA_PATH, index=False)
+    print(f"Saved {len(df)} games to {DATA_PATH}")
+
+    return df
+
+
+def fetch_games_from_live_boxscores(max_games=400, timeout=20):
+    try:
+        from nba_api.live.nba.endpoints import boxscore
+    except ImportError as exc:
+        raise ImportError(
+            "nba_api is not installed. Run `pip install -r requirements.txt` "
+            "from the backend virtualenv, then try again."
+        ) from exc
+
+    print("Fetching NBA schedule fallback...")
+    schedule = requests.get(NBA_SCHEDULE_URL, timeout=timeout).json()
+    schedule_season = schedule.get("leagueSchedule", {}).get("seasonYear")
+
+    completed_games = []
+    for date_group in schedule.get("leagueSchedule", {}).get("gameDates", []):
+        completed_games.extend(
+            game for game in date_group.get("games", [])
+            if game.get("gameStatus") == 3 and str(game.get("gameId", "")).startswith("002")
+        )
+
+    completed_games = sorted(completed_games, key=lambda game: game["gameDateTimeUTC"])
+    if max_games:
+        completed_games = completed_games[-max_games:]
+
+    print(
+        f"Fetching {len(completed_games)} completed {schedule_season} regular-season "
+        "box score(s) from nba_api.live..."
+    )
+
+    rows = []
+    for index, game in enumerate(completed_games, start=1):
+        if index == 1 or index % 25 == 0 or index == len(completed_games):
+            print(f"Fetched {index}/{len(completed_games)} box scores...")
+
+        try:
+            box_game = boxscore.BoxScore(game_id=game["gameId"], timeout=timeout).get_dict()["game"]
+        except RequestException as exc:
+            print(f"Skipping game {game['gameId']} after box score error: {exc}")
+            continue
+
+        row = boxscore_to_training_row(box_game)
+        if row:
+            rows.append(row)
+
+    df = pd.DataFrame(rows, columns=REQUIRED_COLUMNS)
+    if df.empty:
+        raise ValueError("NBA Live box score fallback returned no completed games.")
+
+    return save_games_csv(df)
+
+
+def fetch_games_from_nba_api(
+    seasons=DEFAULT_SEASONS,
+    season_types=("Regular Season",),
+    pause_seconds=0.6,
+    retries=3,
+    timeout=30,
+    max_games=400,
+):
+    try:
+        from nba_api.stats.endpoints import leaguegamelog
+    except ImportError as exc:
+        raise ImportError(
+            "nba_api is not installed. Run `pip install -r requirements.txt` "
+            "from the backend virtualenv, then try again."
+        ) from exc
+
+    frames = []
+
+    for season in seasons:
+        for season_type in season_types:
+            print(f"Fetching {season} {season_type} games from nba_api...")
+            fetched = False
+
+            for attempt in range(1, retries + 1):
+                try:
+                    game_log = leaguegamelog.LeagueGameLog(
+                        league_id="00",
+                        player_or_team_abbreviation="T",
+                        season=season,
+                        season_type_all_star=season_type,
+                        headers=NBA_STATS_HEADERS,
+                        timeout=timeout,
+                    )
+                    frames.append(game_log.get_data_frames()[0])
+                    fetched = True
+                    break
+                except RequestException as exc:
+                    if attempt == retries:
+                        print(
+                            "stats.nba.com timed out; using NBA Live box score "
+                            "fallback instead."
+                        )
+                        return fetch_games_from_live_boxscores(max_games=max_games)
+
+                    wait_seconds = pause_seconds * attempt
+                    print(
+                        f"Fetch attempt {attempt} failed; retrying in "
+                        f"{wait_seconds:.1f}s..."
+                    )
+                    time.sleep(wait_seconds)
+
+            if fetched:
+                time.sleep(pause_seconds)
+
+    raw = pd.concat(frames, ignore_index=True)
+    raw = raw.dropna(subset=["GAME_ID", "GAME_DATE", "MATCHUP", "PTS", "REB", "TOV"])
+
+    games = []
+    for _, game_rows in raw.groupby("GAME_ID"):
+        home_rows = game_rows[game_rows["MATCHUP"].str.contains(" vs. ", regex=False)]
+        away_rows = game_rows[game_rows["MATCHUP"].str.contains(" @ ", regex=False)]
+
+        if len(home_rows) != 1 or len(away_rows) != 1:
+            continue
+
+        home = home_rows.iloc[0]
+        away = away_rows.iloc[0]
+
+        games.append({
+            "date": home["GAME_DATE"],
+            "home_team": home["TEAM_ABBREVIATION"],
+            "away_team": away["TEAM_ABBREVIATION"],
+            "home_points": int(home["PTS"]),
+            "away_points": int(away["PTS"]),
+            "home_rebounds": int(home["REB"]),
+            "away_rebounds": int(away["REB"]),
+            "home_turnovers": int(home["TOV"]),
+            "away_turnovers": int(away["TOV"]),
+        })
+
+    df = pd.DataFrame(games, columns=REQUIRED_COLUMNS)
+    if df.empty:
+        raise ValueError("nba_api returned no completed games for the requested seasons.")
+
+    return save_games_csv(df)
+
+
+def fetch_todays_completed_games(timeout=30):
+    try:
+        from nba_api.live.nba.endpoints import boxscore, scoreboard
+    except ImportError as exc:
+        raise ImportError(
+            "nba_api is not installed. Run `pip install -r requirements.txt` "
+            "from the backend virtualenv, then try again."
+        ) from exc
+
+    try:
+        todays_scoreboard = scoreboard.ScoreBoard(timeout=timeout).get_dict()
+    except RequestException as exc:
+        print(f"Could not fetch today's NBA scoreboard: {exc}")
+        return pd.DataFrame(columns=REQUIRED_COLUMNS)
+
+    games = todays_scoreboard.get("scoreboard", {}).get("games", [])
+    completed_games = [game for game in games if game.get("gameStatus") == 3]
+    live_games = [game for game in games if game.get("gameStatus") != 3]
+
+    if live_games:
+        print(
+            f"Skipping {len(live_games)} live/scheduled game(s); "
+            "training only uses completed games."
+        )
+
+    rows = []
+    for game in completed_games:
+        game_id = game["gameId"]
+
+        try:
+            game_boxscore = boxscore.BoxScore(game_id=game_id, timeout=timeout).get_dict()
+        except RequestException as exc:
+            print(f"Could not fetch box score for game {game_id}: {exc}")
+            continue
+
+        row = boxscore_to_training_row(game_boxscore.get("game", {}))
+        if row:
+            rows.append(row)
+
+    return pd.DataFrame(rows, columns=REQUIRED_COLUMNS)
+
+
+def add_todays_completed_games(df):
+    todays_games = fetch_todays_completed_games()
+    if todays_games.empty:
+        print("No completed NBA Live games to add today.")
+        return df
+
+    combined = pd.concat([df, todays_games], ignore_index=True)
+    combined["date"] = pd.to_datetime(combined["date"])
+    combined = combined.drop_duplicates(
+        subset=["date", "home_team", "away_team"],
+        keep="last",
+    )
+    combined = combined.sort_values(["date", "home_team", "away_team"]).reset_index(drop=True)
+
+    DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
+    save_df = combined.copy()
+    save_df["date"] = save_df["date"].dt.strftime("%Y-%m-%d")
+    save_df.to_csv(DATA_PATH, index=False)
+
+    print(f"Added/updated {len(todays_games)} completed NBA Live game(s).")
+    return combined
+
+
+def load_data(
+    refresh_data=False,
+    seasons=DEFAULT_SEASONS,
+    include_today=True,
+    max_games=400,
+):
+    if refresh_data or not DATA_PATH.exists() or DATA_PATH.stat().st_size == 0:
+        df = fetch_games_from_nba_api(seasons=seasons, max_games=max_games)
+        if include_today:
+            df = add_todays_completed_games(df)
+        return df
+
+    df = pd.read_csv(DATA_PATH)
+
+    missing_cols = sorted(set(REQUIRED_COLUMNS) - set(df.columns))
+    if missing_cols:
+        raise ValueError(
+            "nba_games.csv is missing required columns: "
+            + ", ".join(missing_cols)
+        )
+
+    if df.empty:
+        print(f"{DATA_PATH} has no game rows; fetching data from nba_api...")
+        df = fetch_games_from_nba_api(seasons=seasons)
+
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values("date").reset_index(drop=True)
+
+    if include_today:
+        df = add_todays_completed_games(df)
+
+    return df
+
+
+# =====================================================
+# FEATURE ENGINEERING
+# =====================================================
+
+
+def add_target(df):
+    """
+    Target:
+    1 = home team wins
+    0 = away team wins
+    """
+
+    df["home_win"] = (
+        df["home_points"] > df["away_points"]
+    ).astype(int)
+
+    return df
+
+
+
+def add_rolling_features(df, window=5):
+    """
+    Rolling averages prevent leakage and improve predictions.
+    """
+
+    stat_cols = [
+        "points",
+        "rebounds",
+        "turnovers"
+    ]
+
+    # Home team rolling stats
+    for stat in stat_cols:
+        home_col = f"home_{stat}"
+        away_col = f"away_{stat}"
+
+        df[f"home_{stat}_last{window}"] = (
+            df.groupby("home_team")[home_col]
+            .transform(lambda x: x.shift(1).rolling(window).mean())
+        )
+
+        df[f"away_{stat}_last{window}"] = (
+            df.groupby("away_team")[away_col]
+            .transform(lambda x: x.shift(1).rolling(window).mean())
+        )
+
+    return df
+
+
+
+def add_winrate_features(df, window=10):
+    """
+    Rolling team win percentages.
+    """
+
+    df["home_game_win"] = (
+        df["home_points"] > df["away_points"]
+    ).astype(int)
+
+    df["away_game_win"] = (
+        df["away_points"] > df["home_points"]
+    ).astype(int)
+
+    df[f"home_win_pct_last{window}"] = (
+        df.groupby("home_team")["home_game_win"]
+        .transform(lambda x: x.shift(1).rolling(window).mean())
+    )
+
+    df[f"away_win_pct_last{window}"] = (
+        df.groupby("away_team")["away_game_win"]
+        .transform(lambda x: x.shift(1).rolling(window).mean())
+    )
+
+    return df
+
+
+
+def add_rest_days(df):
+    """
+    Back-to-back games matter heavily in NBA prediction.
+    """
+
+    home_rest = []
+    away_rest = []
+
+    home_last_date = {}
+    away_last_date = {}
+
+    for _, row in df.iterrows():
+        game_date = row["date"]
+
+        home_team = row["home_team"]
+        away_team = row["away_team"]
+
+        if home_team in home_last_date:
+            days = (game_date - home_last_date[home_team]).days
+        else:
+            days = 5
+
+        home_rest.append(days)
+        home_last_date[home_team] = game_date
+
+        if away_team in away_last_date:
+            days = (game_date - away_last_date[away_team]).days
+        else:
+            days = 5
+
+        away_rest.append(days)
+        away_last_date[away_team] = game_date
+
+    df["home_rest_days"] = home_rest
+    df["away_rest_days"] = away_rest
+
+    return df
+
+
+# =====================================================
+# SIMPLE ELO SYSTEM
+# =====================================================
+
+
+def add_elo_ratings(df, k=20, initial_rating=1500):
+    ratings = {}
+
+    home_elos = []
+    away_elos = []
+
+    for _, row in df.iterrows():
+        home = row["home_team"]
+        away = row["away_team"]
+
+        if home not in ratings:
+            ratings[home] = initial_rating
+
+        if away not in ratings:
+            ratings[away] = initial_rating
+
+        home_elo = ratings[home]
+        away_elo = ratings[away]
+
+        home_elos.append(home_elo)
+        away_elos.append(away_elo)
+
+        expected_home = 1 / (
+            1 + 10 ** ((away_elo - home_elo) / 400)
+        )
+
+        actual_home = int(
+            row["home_points"] > row["away_points"]
+        )
+
+        ratings[home] += k * (actual_home - expected_home)
+        ratings[away] += k * ((1 - actual_home) - (1 - expected_home))
+
+    df["home_elo"] = home_elos
+    df["away_elo"] = away_elos
+
+    return df
+
+
+# =====================================================
+# PREPARE TRAINING DATA
+# =====================================================
+
+
+def prepare_dataset(df):
+    original_rows = len(df)
+
+    df = add_target(df)
+    df = add_rolling_features(df)
+    df = add_winrate_features(df)
+    df = add_rest_days(df)
+    df = add_elo_ratings(df)
+
+    feature_cols = [
+        "home_points_last5",
+        "away_points_last5",
+        "home_rebounds_last5",
+        "away_rebounds_last5",
+        "home_turnovers_last5",
+        "away_turnovers_last5",
+        "home_win_pct_last10",
+        "away_win_pct_last10",
+        "home_rest_days",
+        "away_rest_days",
+        "home_elo",
+        "away_elo"
+    ]
+
+    df = df.dropna(subset=feature_cols + ["home_win"]).reset_index(drop=True)
+
+    if df.empty:
+        raise ValueError(
+            "Feature engineering produced 0 trainable rows. "
+            f"Started with {original_rows} rows, but rolling features need enough "
+            "prior games for each team. Add more historical rows to nba_games.csv "
+            "or reduce the rolling windows."
+        )
+
+    X = df[feature_cols]
+    y = df["home_win"]
+
+    return X, y, feature_cols
+
+
+def split_time_holdout(X, y, test_size=0.2):
+    split_index = int(len(X) * (1 - test_size))
+
+    if split_index < 6 or split_index >= len(X):
+        raise ValueError(
+            f"Not enough rows for a {test_size:.0%} holdout split. "
+            f"Got {len(X)} trainable rows."
+        )
+
+    return (
+        X.iloc[:split_index],
+        X.iloc[split_index:],
+        y.iloc[:split_index],
+        y.iloc[split_index:],
+    )
+
+
+# =====================================================
+# TRAIN MODEL
+# =====================================================
+
+
+def train_model(X, y, full_search=False):
+    if len(X) < 6:
+        raise ValueError(
+            f"Need at least 6 trainable rows for time-series cross-validation; got {len(X)}."
+        )
+
+    if y.nunique() < 2:
+        raise ValueError(
+            "Training target has only one class. Include both home wins and away wins "
+            "in nba_games.csv before training."
+        )
+
+    model = XGBClassifier(
+        objective="binary:logistic",
+        eval_metric="logloss",
+        random_state=42,
+        n_jobs=-1,
+        use_label_encoder=False
+    )
+
+    if full_search:
+        param_grid = {
+            "n_estimators": [200, 300, 500],
+            "learning_rate": [0.01, 0.03, 0.05],
+            "max_depth": [3, 4, 5, 6],
+            "subsample": [0.7, 0.8, 1.0],
+            "colsample_bytree": [0.7, 0.8, 1.0],
+            "min_child_weight": [1, 3, 5],
+            "gamma": [0, 0.1, 0.3],
+            "reg_alpha": [0, 0.5, 1],
+            "reg_lambda": [1, 2, 5]
+        }
+        n_iter = 20
+        n_splits = min(5, len(X) - 1)
+    else:
+        param_grid = {
+            "n_estimators": [75, 125],
+            "learning_rate": [0.03, 0.07],
+            "max_depth": [3, 4],
+            "subsample": [0.8, 1.0],
+            "colsample_bytree": [0.8, 1.0],
+            "min_child_weight": [1, 3],
+            "gamma": [0],
+            "reg_alpha": [0],
+            "reg_lambda": [1, 2]
+        }
+        n_iter = 4
+        n_splits = min(3, len(X) - 1)
+
+    tscv = TimeSeriesSplit(n_splits=n_splits)
+
+    search = RandomizedSearchCV(
+        estimator=model,
+        param_distributions=param_grid,
+        n_iter=n_iter,
+        scoring="roc_auc",
+        cv=tscv,
+        verbose=2,
+        n_jobs=-1,
+        random_state=42
+    )
+
+    search.fit(X, y)
+
+    print("\nBest Params:")
+    print(search.best_params_)
+
+    return search.best_estimator_
+
+
+# =====================================================
+# EVALUATE
+# =====================================================
+
+
+def evaluate_model(model, X, y):
+    preds = model.predict(X)
+    probs = model.predict_proba(X)[:, 1]
+
+    acc = accuracy_score(y, preds)
+    auc = roc_auc_score(y, probs)
+    loss = log_loss(y, probs)
+
+    print("\n===== MODEL PERFORMANCE =====")
+    print(f"Accuracy: {acc:.4f}")
+    print(f"ROC-AUC : {auc:.4f}")
+    print(f"LogLoss : {loss:.4f}")
+
+
+def evaluate_time_holdout(best_model, X_train, X_test, y_train, y_test):
+    holdout_model = clone(best_model)
+    holdout_model.fit(X_train, y_train)
+
+    print("\n===== TIME HOLDOUT PERFORMANCE =====")
+    print(f"Train rows: {len(X_train)}")
+    print(f"Test rows : {len(X_test)}")
+    evaluate_model(holdout_model, X_test, y_test)
+
+    return holdout_model
+
+
+# =====================================================
+# SAVE MODEL
+# =====================================================
+
+
+def save_model(model, feature_cols):
+    model_path = MODEL_DIR / "xgb_model.pkl"
+    features_path = MODEL_DIR / "feature_cols.pkl"
+
+    joblib.dump(model, model_path)
+    joblib.dump(feature_cols, features_path)
+
+    print(f"\nSaved model to: {model_path}")
+    print(f"Saved features to: {features_path}")
+
+
+# =====================================================
+# MAIN
+# =====================================================
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Fetch NBA game data, train the prediction model, and save it."
+    )
+    parser.add_argument(
+        "--refresh-data",
+        action="store_true",
+        help="Fetch fresh historical game data from nba_api before training.",
+    )
+    parser.add_argument(
+        "--seasons",
+        nargs="+",
+        default=DEFAULT_SEASONS,
+        help="NBA seasons to fetch, e.g. --seasons 2022-23 2023-24 2024-25.",
+    )
+    parser.add_argument(
+        "--skip-today",
+        action="store_true",
+        help="Do not append completed games from today's NBA Live scoreboard.",
+    )
+    parser.add_argument(
+        "--full-search",
+        action="store_true",
+        help="Run the slower, larger hyperparameter search.",
+    )
+    parser.add_argument(
+        "--max-games",
+        type=int,
+        default=400,
+        help="Maximum completed games to fetch through the NBA Live fallback.",
+    )
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+
+    print("Loading data...")
+    df = load_data(
+        refresh_data=args.refresh_data,
+        seasons=args.seasons,
+        include_today=not args.skip_today,
+        max_games=args.max_games,
+    )
+
+    print("Engineering features...")
+    X, y, feature_cols = prepare_dataset(df)
+    X_train, X_test, y_train, y_test = split_time_holdout(X, y)
+
+    print("Training model...")
+    model = train_model(X, y, full_search=args.full_search)
+
+    print("Evaluating...")
+    evaluate_time_holdout(model, X_train, X_test, y_train, y_test)
+
+    print("Saving model...")
+    save_model(model, feature_cols)
+
+    print("\nDone.")
+
+
+if __name__ == "__main__":
+    main()
