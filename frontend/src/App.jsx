@@ -6,6 +6,7 @@ import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import Predict from './pages/Predict'
 import History from './pages/History'
+import Accuracy from './pages/Accuracy'
 import Layout from './components/Layout'
 
 function PrivateRoute({ children }) {
@@ -38,6 +39,7 @@ export default function App() {
           <Route index          element={<Dashboard />} />
           <Route path="predict" element={<Predict />} />
           <Route path="history" element={<History />} />
+          <Route path="accuracy" element={<Accuracy />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

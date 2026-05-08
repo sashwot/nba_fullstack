@@ -6,6 +6,7 @@ const NAV = [
   { to: '/',        icon: '⬡', label: 'Dashboard' },
   { to: '/predict', icon: '◎', label: 'Predict'   },
   { to: '/history', icon: '≡', label: 'History'   },
+  { to: '/accuracy', icon: '◈', label: 'Accuracy' },
 ]
 
 export default function Layout() {
