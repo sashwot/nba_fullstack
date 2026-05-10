@@ -80,10 +80,10 @@ export default function Dashboard() {
                   formatter={(v) => [`${v}%`]}
                 />
                 <Bar dataKey="home" name="Home" radius={[4,4,0,0]}>
-                  {chartData.map((_, i) => <Cell key={i} fill="rgb(232, 209, 32)" />)}
+                  {chartData.map((_, i) => <Cell key={i} fill="rgb(232, 219, 32)" />)}
                 </Bar>
                 <Bar dataKey="away" name="Away" radius={[4,4,0,0]}>
-                  {chartData.map((_, i) => <Cell key={i} fill="#21262d" />)}
+                  {chartData.map((_, i) => <Cell key={i} fill="#7e6fc9" />)}
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

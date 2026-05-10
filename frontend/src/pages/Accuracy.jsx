@@ -138,7 +138,7 @@ export default function Accuracy() {
               />
               <Bar dataKey="importance" radius={[0, 4, 4, 0]}>
                 {metrics.featureImportance.map((_, i) => (
-                  <Cell key={i} fill={i < 3 ? 'rgb(232, 72, 32)' : '#3fb950'} />
+                  <Cell key={i} fill={i < 3 ? 'rgb(132, 232, 32)' : '#3fb950'} />
                 ))}
               </Bar>
             </BarChart>
