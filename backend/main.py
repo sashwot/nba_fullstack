@@ -6,7 +6,8 @@ from slowapi.errors import RateLimitExceeded
 from core.config import get_settings
 from core.database import create_tables
 from core.auth import get_current_user
-from routers import auth, predictions
+from routers import auth, predictions, watchparty
+import models.watchparty
 from schemas.user import UserResponse
 import logging
 
@@ -43,6 +44,7 @@ app.add_middleware(
 # Routers
 app.include_router(auth.router)
 app.include_router(predictions.router)
+app.include_router(watchparty.router)
 
 @app.on_event("startup")
 async def startup():

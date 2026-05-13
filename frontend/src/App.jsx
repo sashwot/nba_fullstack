@@ -7,6 +7,10 @@ import Dashboard from './pages/Dashboard'
 import Predict from './pages/Predict'
 import History from './pages/History'
 import Accuracy from './pages/Accuracy'
+import WatchPartyHome from './pages/WatchPartyHome'
+import WatchPartyCreate from './pages/WatchPartyCreate'
+import WatchPartyJoin from './pages/WatchPartyJoin'
+import WatchPartyRoom from './pages/WatchPartyRoom'
 import Layout from './components/Layout'
 
 function PrivateRoute({ children }) {
@@ -40,6 +44,10 @@ export default function App() {
           <Route path="predict" element={<Predict />} />
           <Route path="history" element={<History />} />
           <Route path="accuracy" element={<Accuracy />} />
+          <Route path="watchparty" element={<WatchPartyHome />} />
+          <Route path="watchparty/create" element={<WatchPartyCreate />} />
+          <Route path="watchparty/join" element={<WatchPartyJoin />} />
+          <Route path="watchparty/:id" element={<WatchPartyRoom />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

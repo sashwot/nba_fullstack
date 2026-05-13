@@ -36,4 +36,16 @@ export const getHistory     = (page=1, per_page=10) =>
 export const getStats       = () => api.get('/predictions/stats')
 export const deletePrediction = (id) => api.delete(`/predictions/${id}`)
 
+// Watch parties
+export const createParty = (data) => api.post('/parties', data)
+export const listParties = () => api.get('/parties')
+export const getParty = (id) => api.get(`/parties/${id}`)
+export const joinParty = (invite_code) => api.post('/parties/join', { invite_code })
+export const deleteParty = (id) => api.delete(`/parties/${id}`)
+export const getMessages = (partyId, limit = 50) =>
+  api.get(`/parties/${partyId}/messages`, { params: { limit } })
+export const sendMessage = (partyId, content) =>
+  api.post(`/parties/${partyId}/messages`, { content })
+export const getMembers = (partyId) => api.get(`/parties/${partyId}/members`)
+
 export default api

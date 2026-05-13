@@ -11,6 +11,9 @@
   --muted:    #7d8590;
   --success:  #3fb950;
   --danger:   #f85149;
+  --text2:    rgba(230, 237, 243, 0.62);
+  --text3:    rgba(230, 237, 243, 0.38);
+  --border2:  rgba(255, 255, 255, 0.14);
   --font-display: 'Bebas Neue', sans-serif;
   --font-body:    'DM Sans', sans-serif;
 }
@@ -40,6 +43,9 @@ input, select { font-family: var(--font-body); }
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50%       { opacity: 0.5; }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 .fade-up { animation: fadeUp 0.4s ease both; }

@@ -6,7 +6,7 @@ services:
     container_name: nba_mysql
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: yourpassword
+      MYSQL_ROOT_PASSWORD: NbaPredictor@123
       MYSQL_DATABASE: nba_predictor
     ports:
       - "3306:3306"
