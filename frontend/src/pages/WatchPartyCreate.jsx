@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { createParty } from '../api/client'
+import { createParty, getErrorMessage } from '../api/client'
 import { Btn, Card, Input } from '../components/WatchPartyUI'
 
 const SPORTS = [
@@ -38,7 +38,7 @@ export default function WatchPartyCreate() {
       const res = await createParty({ name, sport, platform })
       navigate(`/watchparty/${res.data.id}`)
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to create party')
+      setError(getErrorMessage(err, 'Failed to create party'))
       setLoading(false)
     }
   }

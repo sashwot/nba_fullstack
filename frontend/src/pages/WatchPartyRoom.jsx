@@ -176,6 +176,38 @@ export default function WatchPartyRoom() {
     showToast('Invite code copied')
   }
 
+  const getInviteLink = () => {
+    const url = new URL('/watchparty/join', window.location.origin)
+    url.searchParams.set('code', party.invite_code)
+    return url.toString()
+  }
+
+  const copyInviteLink = async () => {
+    await navigator.clipboard.writeText(getInviteLink()).catch(() => {})
+    showToast('Invite link copied')
+  }
+
+  const shareInviteLink = async () => {
+    const inviteLink = getInviteLink()
+    const shareData = {
+      title: `${party.name} WatchParty`,
+      text: `Join my ${party.name} watch party with code ${party.invite_code}.`,
+      url: inviteLink,
+    }
+
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData)
+        return
+      } catch {
+        return
+      }
+    }
+
+    await navigator.clipboard.writeText(inviteLink).catch(() => {})
+    showToast('Invite link copied')
+  }
+
   const formatTime = (ts) => {
     const date = new Date(ts)
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -308,12 +340,20 @@ export default function WatchPartyRoom() {
         <p style={{ color: 'var(--muted)', fontSize: 13 }}>{party.members.length} members · {party.sport}</p>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, background: 'var(--card)', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 8, padding: '0.75rem 1rem', marginBottom: '1rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, background: 'var(--card)', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 8, padding: '0.75rem 1rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
         <div>
           <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 2, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Invite code</div>
           <div style={{ fontFamily: 'monospace', fontSize: 18, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--text)' }}>{party.invite_code}</div>
         </div>
-        <Btn variant="ghost" onClick={copyCode} style={{ padding: '7px 14px', fontSize: 12 }}>Copy</Btn>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <Btn variant="ghost" onClick={copyCode} style={{ padding: '7px 14px', fontSize: 12 }}>Copy Code</Btn>
+          {isOwner && (
+            <>
+              <Btn onClick={copyInviteLink} style={{ padding: '7px 14px', fontSize: 12 }}>Copy Invite Link</Btn>
+              <Btn variant="ghost" onClick={shareInviteLink} style={{ padding: '7px 14px', fontSize: 12 }}>Share</Btn>
+            </>
+          )}
+        </div>
       </div>
 
       <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Watch on</div>
