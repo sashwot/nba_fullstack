@@ -24,6 +24,12 @@ nba_fullstack/
 │   ├── routers/
 │   │   ├── auth.py              # /api/auth/*
 │   │   └── predictions.py       # /api/predictions/*
+│   ├── sports/
+│   │   └── nba/
+│   │       ├── train_model.py    # NBA data fetch + XGBoost training
+│   │       └── combined_model.py # NBA ensemble model
+│   ├── train_model.py           # wrapper for sports/nba/train_model.py
+│   ├── combined_model.py        # wrapper for sports/nba/combined_model.py
 │   └── nba_model/               # ← copy from nba_predictor_saas
 │       ├── xgb_model.pkl
 │       ├── feature_cols.pkl
@@ -44,6 +50,10 @@ nba_fullstack/
 │   └── nginx.conf
 └── docker-compose.yml
 ```
+
+Future sports should follow the same shape under `backend/sports/<sport>/`.
+For example, MLB model/data code can live in `backend/sports/mlb/` without
+mixing baseball-specific features into the NBA model files.
 
 ## Quick Start (Local Dev)
 

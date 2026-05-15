@@ -5,7 +5,7 @@ from core.auth import get_current_user
 from models.user import User
 from models.prediction import Prediction
 from schemas.prediction import PredictionRequest, PredictionResponse, PredictionHistory
-from combined_model import (
+from sports.nba.combined_model import (
     build_prediction_features as build_combined_features,
     load_combined_artifacts,
 )
