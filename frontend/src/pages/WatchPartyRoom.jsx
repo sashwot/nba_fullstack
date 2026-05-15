@@ -35,6 +35,7 @@ export default function WatchPartyRoom() {
   const wsRef = useRef(null)
   const peersRef = useRef(new Map())
   const localStreamRef = useRef(null)
+  const micStreamRef = useRef(null)
   const localVideoRef = useRef(null)
   const remoteVideoRef = useRef(null)
   const peerIdsRef = useRef([])
@@ -247,6 +248,11 @@ export default function WatchPartyRoom() {
     pc.ontrack = (event) => {
       if (remoteVideoRef.current && event.streams[0]) {
         remoteVideoRef.current.srcObject = event.streams[0]
+        remoteVideoRef.current.muted = false
+        remoteVideoRef.current.volume = 1
+        remoteVideoRef.current.play().catch(() => {
+          showToast('Press play or unmute the shared screen to hear audio')
+        })
         setRemoteActive(true)
         setScreenStatus('host-sharing')
       }
@@ -282,14 +288,30 @@ export default function WatchPartyRoom() {
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: true,
-        audio: true,
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
       })
-      localStreamRef.current = stream
+      const micStream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null)
+      const mixedStream = new MediaStream([
+        ...stream.getVideoTracks(),
+        ...stream.getAudioTracks(),
+        ...(micStream ? micStream.getAudioTracks() : []),
+      ])
+      localStreamRef.current = mixedStream
+      micStreamRef.current = micStream
       sharingRef.current = true
       setSharing(true)
       setScreenStatus('sharing')
-      if (localVideoRef.current) localVideoRef.current.srcObject = stream
+      if (localVideoRef.current) localVideoRef.current.srcObject = mixedStream
       stream.getVideoTracks()[0].onended = () => stopShare()
+      if (stream.getAudioTracks().length === 0 && !micStream) {
+        showToast('No audio was captured. Share a browser tab and enable audio.')
+      } else if (stream.getAudioTracks().length === 0) {
+        showToast('Mic audio is sharing. For game audio, share a tab and enable audio.')
+      }
       sendSignal({ type: 'screen-started' })
       await Promise.all(peerIdsRef.current.map(peerId => createOfferForPeer(peerId)))
     } catch (err) {
@@ -299,7 +321,9 @@ export default function WatchPartyRoom() {
 
   const stopShare = (broadcast = true) => {
     localStreamRef.current?.getTracks().forEach(track => track.stop())
+    micStreamRef.current?.getTracks().forEach(track => track.stop())
     localStreamRef.current = null
+    micStreamRef.current = null
     sharingRef.current = false
     setSharing(false)
     setScreenStatus('idle')

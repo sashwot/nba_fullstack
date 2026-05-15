@@ -54,6 +54,7 @@ export default function Predict() {
   const [b2b, setB2b]           = useState(0)
   const [result, setResult]     = useState(null)
   const [loading, setLoading]   = useState(false)
+  const [showRankings, setShowRankings] = useState(false)
 
   const buildPayload = () => {
     const h = TEAM_STATS[homeTeam]
@@ -95,8 +96,19 @@ export default function Predict() {
     }
   }
 
+  const handleTeamRanking = () => {
+    if (!homeTeam && !awayTeam) return toast.error('Select at least one team')
+    setShowRankings(true)
+  }
+
   const homeProb = result ? Math.round(result.home_win_probability * 100) : 0
   const awayProb = result ? Math.round(result.away_win_probability * 100) : 0
+  const matchupStats = result && homeTeam && awayTeam
+    ? [buildTeamStatOutput(homeTeam), buildTeamStatOutput(awayTeam)]
+    : []
+  const selectedRankings = [homeTeam, awayTeam]
+    .filter(Boolean)
+    .map(teamName => ({ teamName, rankings: buildTeamRankings(teamName) }))
 
   return (
     <div className="fade-up">
@@ -111,7 +123,7 @@ export default function Predict() {
         {/* Home team */}
         <div style={cardStyle}>
           <div style={sectionLabel}>Home team</div>
-          <select value={homeTeam} onChange={e => { setHomeTeam(e.target.value); setResult(null) }}
+          <select value={homeTeam} onChange={e => { setHomeTeam(e.target.value); setResult(null); setShowRankings(false) }}
             style={selectStyle}>
             <option value="">Select team...</option>
             {TEAMS.map(t => <option key={t} value={t}>{t}</option>)}
@@ -129,7 +141,7 @@ export default function Predict() {
         {/* Away team */}
         <div style={cardStyle}>
           <div style={sectionLabel}>Away team</div>
-          <select value={awayTeam} onChange={e => { setAwayTeam(e.target.value); setResult(null) }}
+          <select value={awayTeam} onChange={e => { setAwayTeam(e.target.value); setResult(null); setShowRankings(false) }}
             style={selectStyle}>
             <option value="">Select team...</option>
             {TEAMS.map(t => <option key={t} value={t}>{t}</option>)}
@@ -169,17 +181,46 @@ export default function Predict() {
         </div>
       </div>
 
-      {/* Predict button */}
-      <button onClick={handlePredict} disabled={loading || !homeTeam || !awayTeam}
-        style={{
-          padding: '14px 40px', fontSize: 15, fontWeight: 700,
-          background: homeTeam && awayTeam ? 'var(--accent)' : 'var(--border)',
-          color: homeTeam && awayTeam ? '#000' : 'var(--muted)',
-          border: 'none', borderRadius: 8, marginBottom: 24,
-          letterSpacing: 1, cursor: homeTeam && awayTeam ? 'pointer' : 'not-allowed',
-        }}>
-        {loading ? 'Running model...' : 'PREDICT OUTCOME →'}
-      </button>
+      <div style={actionRowStyle}>
+        <button onClick={handlePredict} disabled={loading || !homeTeam || !awayTeam}
+          style={{
+            ...primaryButtonStyle,
+            background: homeTeam && awayTeam ? 'var(--accent)' : 'var(--border)',
+            color: homeTeam && awayTeam ? '#000' : 'var(--muted)',
+            cursor: homeTeam && awayTeam ? 'pointer' : 'not-allowed',
+          }}>
+          {loading ? 'Running model...' : 'PREDICT OUTCOME ->'}
+        </button>
+        <button onClick={handleTeamRanking} disabled={!homeTeam && !awayTeam}
+          style={{
+            ...secondaryButtonStyle,
+            opacity: homeTeam || awayTeam ? 1 : 0.55,
+            cursor: homeTeam || awayTeam ? 'pointer' : 'not-allowed',
+          }}>
+          TEAM RANKING
+        </button>
+      </div>
+
+      {showRankings && selectedRankings.length > 0 && (
+        <div className="fade-up" style={{ ...cardStyle, marginBottom: 24 }}>
+          <div style={{ ...sectionLabel, marginBottom: 12 }}>Team ranking</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
+            {selectedRankings.map(({ teamName, rankings }) => (
+              <div key={teamName} style={teamStatsCardStyle}>
+                <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>{teamName}</div>
+                <div style={rankingGridStyle}>
+                  {rankingItems.map(({ label, key }) => (
+                    <div key={key} style={rankingRowStyle}>
+                      <span style={{ color: 'var(--muted)' }}>{label}</span>
+                      <span style={{ fontWeight: 700 }}>#{rankings[key]}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Result */}
       {result && (
@@ -215,10 +256,107 @@ export default function Predict() {
               }} />
             </div>
           </div>
+
+          <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
+            <div style={{ ...sectionLabel, marginBottom: 12 }}>Output stats</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
+              {matchupStats.map(team => (
+                <div key={team.TEAM} style={teamStatsCardStyle}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+                    <div style={{ fontWeight: 700, fontSize: 15 }}>{team.TEAM}</div>
+                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>{team.SEASON}</div>
+                  </div>
+                  <div style={statsGridStyle}>
+                    {teamStatItems.map(({ label, key, format }) => (
+                      <div key={key} style={statTileStyle}>
+                        <div style={{ color: 'var(--muted)', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.8 }}>{label}</div>
+                        <div style={{ fontWeight: 700, fontSize: 16 }}>{format ? format(team[key]) : team[key]}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>
   )
+}
+
+const buildTeamStatOutput = teamName => {
+  const stats = TEAM_STATS[teamName]
+  return {
+    TEAM: teamName,
+    W: stats.w,
+    PTS: stats.pts,
+    OPP_PTS: stats.opp,
+    AST: stats.ast,
+    REB: stats.reb,
+    FG_PCT: stats.fg,
+    FG3_PCT: stats.fg3,
+    FT_PCT: stats.ft,
+    TOV: stats.tov,
+    STL: stats.stl,
+    BLK: stats.blk,
+    PACE: stats.pace,
+    NET_RTG: stats.net,
+    SEASON: '2023-24',
+  }
+}
+
+const teamStatItems = [
+  { label: 'W', key: 'W' },
+  { label: 'PTS', key: 'PTS', format: value => value.toFixed(1) },
+  { label: 'OPP PTS', key: 'OPP_PTS', format: value => value.toFixed(1) },
+  { label: 'AST', key: 'AST', format: value => value.toFixed(1) },
+  { label: 'REB', key: 'REB', format: value => value.toFixed(1) },
+  { label: 'FG%', key: 'FG_PCT', format: value => `${(value * 100).toFixed(1)}%` },
+  { label: '3P%', key: 'FG3_PCT', format: value => `${(value * 100).toFixed(1)}%` },
+  { label: 'FT%', key: 'FT_PCT', format: value => `${(value * 100).toFixed(1)}%` },
+  { label: 'TOV', key: 'TOV', format: value => value.toFixed(1) },
+  { label: 'STL', key: 'STL', format: value => value.toFixed(1) },
+  { label: 'BLK', key: 'BLK', format: value => value.toFixed(1) },
+  { label: 'PACE', key: 'PACE', format: value => value.toFixed(1) },
+  { label: 'NET RTG', key: 'NET_RTG', format: value => value.toFixed(1) },
+]
+
+const rankingRules = {
+  overall: { stat: 'w', direction: 'desc' },
+  net: { stat: 'net', direction: 'desc' },
+  offense: { stat: 'pts', direction: 'desc' },
+  defense: { stat: 'opp', direction: 'asc' },
+  rebounds: { stat: 'reb', direction: 'desc' },
+  assists: { stat: 'ast', direction: 'desc' },
+  fg: { stat: 'fg', direction: 'desc' },
+  threes: { stat: 'fg3', direction: 'desc' },
+}
+
+const rankingItems = [
+  { label: 'Overall wins', key: 'overall' },
+  { label: 'Net rating', key: 'net' },
+  { label: 'Offense', key: 'offense' },
+  { label: 'Defense', key: 'defense' },
+  { label: 'Rebounds', key: 'rebounds' },
+  { label: 'Assists', key: 'assists' },
+  { label: 'FG%', key: 'fg' },
+  { label: '3P%', key: 'threes' },
+]
+
+const buildTeamRankings = teamName => (
+  Object.entries(rankingRules).reduce((rankings, [key, rule]) => {
+    rankings[key] = getTeamRank(teamName, rule.stat, rule.direction)
+    return rankings
+  }, {})
+)
+
+const getTeamRank = (teamName, stat, direction = 'desc') => {
+  const sortedTeams = Object.entries(TEAM_STATS).sort(([, a], [, b]) => {
+    const diff = a[stat] - b[stat]
+    return direction === 'asc' ? diff : -diff
+  })
+
+  return sortedTeams.findIndex(([name]) => name === teamName) + 1
 }
 
 const cardStyle = {
@@ -233,6 +371,61 @@ const selectStyle = {
   width: '100%', padding: '10px 12px', fontSize: 14,
   background: 'var(--surface)', border: '1px solid var(--border)',
   borderRadius: 8, color: 'var(--text)', outline: 'none',
+}
+const actionRowStyle = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 12,
+  alignItems: 'center',
+  marginBottom: 24,
+}
+const primaryButtonStyle = {
+  padding: '14px 40px',
+  fontSize: 15,
+  fontWeight: 700,
+  border: 'none',
+  borderRadius: 8,
+  letterSpacing: 1,
+}
+const secondaryButtonStyle = {
+  padding: '14px 28px',
+  fontSize: 15,
+  fontWeight: 700,
+  background: 'var(--surface)',
+  color: 'var(--text)',
+  border: '1px solid var(--accent)',
+  borderRadius: 8,
+  letterSpacing: 1,
+}
+const teamStatsCardStyle = {
+  background: 'var(--surface)',
+  border: '1px solid var(--border)',
+  borderRadius: 8,
+  padding: '1rem',
+}
+const statsGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(86px, 1fr))',
+  gap: 8,
+}
+const statTileStyle = {
+  background: 'rgba(255, 255, 255, 0.04)',
+  border: '1px solid var(--border2)',
+  borderRadius: 6,
+  padding: '8px 10px',
+  minHeight: 58,
+}
+const rankingGridStyle = {
+  display: 'grid',
+  gap: 8,
+}
+const rankingRowStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: 12,
+  padding: '8px 0',
+  borderBottom: '1px solid var(--border2)',
+  fontSize: 13,
 }
 const statRow = (label, value) => (
   <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: '1px solid var(--border)', fontSize: 13 }}>
