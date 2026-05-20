@@ -101,6 +101,8 @@ cd /Users/sashwotkoirala/Desktop/nba_fullstack
 docker compose up -d --build
 # frontend → http://localhost:5173
 # backend  → http://localhost:8000/docs
+# Stop the app
+docker compose stop
 
 # copy model files first
 cp -r nba_predictor_saas/nba_model backend/nba_model
