@@ -61,7 +61,7 @@ mixing baseball-specific features into the NBA model files.
 ```bash
 # Option A: Docker
 docker run -d --name nba_mysql \
-  -e MYSQL_ROOT_PASSWORD=yourpassword \
+  -e MYSQL_ROOT_PASSWORD=NbaPredictor@123 \
   -e MYSQL_DATABASE=nba_predictor \
   -p 3306:3306 mysql:8.0
 
@@ -81,7 +81,7 @@ cp .env.example .env
 # edit .env with your DB credentials
 
 # install + run
-python3 -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
@@ -96,6 +96,12 @@ npm run dev
 
 ## Full Stack with Docker
 ```bash
+# Start the app
+cd /Users/sashwotkoirala/Desktop/nba_fullstack
+docker compose up -d --build
+# frontend → http://localhost:5173
+# backend  → http://localhost:8000/docs
+
 # copy model files first
 cp -r nba_predictor_saas/nba_model backend/nba_model
 
