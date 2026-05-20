@@ -73,7 +73,7 @@ export default function Predict() {
   const [showRankings, setShowRankings] = useState(false)
 
   const currentTeams = sport === 'nba' ? TEAMS : COLLEGE_FOOTBALL_TEAMS
-  const sportLabel = sport === 'nba' ? 'NBA' : 'CollageFootball'
+  const sportLabel = sport === 'nba' ? 'NBA' : 'College Football'
 
   const handleSportChange = value => {
     setSport(value)
@@ -171,7 +171,9 @@ export default function Predict() {
   const selectedRankings = sport === 'nba' ? [homeTeam, awayTeam]
     .filter(Boolean)
     .map(teamName => ({ teamName, rankings: buildTeamRankings(teamName) })) : []
-  const displayedRankings = sport === 'nba' ? selectedRankings : collegeRankings
+  const displayedRankings = sport === 'nba'
+    ? selectedRankings
+    : collegeRankings.map(team => ({ teamName: team.team, rankings: team }))
   const displayedRankingItems = sport === 'nba' ? rankingItems : collegeFootballRankingItems
 
   return (
@@ -191,7 +193,7 @@ export default function Predict() {
             <span style={sportChoiceMetaStyle}>Basketball teams</span>
           </button>
           <button type="button" onClick={() => handleSportChange('college_football')} style={sportChoiceButtonStyle(sport === 'college_football')}>
-            <span style={sportChoiceTitleStyle}>CollageFootball</span>
+            <span style={sportChoiceTitleStyle}>College Football</span>
             <span style={sportChoiceMetaStyle}>College football teams</span>
           </button>
         </div>
@@ -302,10 +304,10 @@ export default function Predict() {
               <div key={teamName} style={teamStatsCardStyle}>
                 <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>{teamName}</div>
                 <div style={rankingGridStyle}>
-                  {displayedRankingItems.map(({ label, key }) => (
+                  {displayedRankingItems.map(({ label, key, format }) => (
                     <div key={key} style={rankingRowStyle}>
                       <span style={{ color: 'var(--muted)' }}>{label}</span>
-                      <span style={{ fontWeight: 700 }}>{rankings[key] ? `#${rankings[key]}` : 'N/A'}</span>
+                      <span style={{ fontWeight: 700 }}>{formatRankingValue(rankings[key], format)}</span>
                     </div>
                   ))}
                 </div>
@@ -354,7 +356,7 @@ export default function Predict() {
             <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
               <div style={{ ...sectionLabel, marginBottom: 12 }}>Game context</div>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', color: 'var(--muted)', fontSize: 13 }}>
-                <span>Sport: CollageFootball</span>
+                <span>Sport: College Football</span>
                 <span>Neutral site: {neutralSite ? 'Yes' : 'No'}</span>
                 <span>Conference game: {conferenceGame ? 'Yes' : 'No'}</span>
               </div>
@@ -366,16 +368,16 @@ export default function Predict() {
               <div style={{ ...sectionLabel, marginBottom: 12 }}>Team stats</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
                 {collegeFootballStats.map(team => (
-                  <div key={team.TEAM} style={teamStatsCardStyle}>
+                  <div key={team.team} style={teamStatsCardStyle}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
-                      <div style={{ fontWeight: 700, fontSize: 15 }}>{team.TEAM}</div>
-                      <div style={{ color: 'var(--muted)', fontSize: 12 }}>{team.SEASON}</div>
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>{team.team}</div>
+                      <div style={{ color: 'var(--muted)', fontSize: 12 }}>{team.games} games</div>
                     </div>
                     <div style={statsGridStyle}>
                       {collegeFootballStatItems.map(({ label, key, format }) => (
                         <div key={key} style={statTileStyle}>
                           <div style={{ color: 'var(--muted)', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.8 }}>{label}</div>
-                          <div style={{ fontWeight: 700, fontSize: 16 }}>{format ? format(team[key]) : team[key]}</div>
+                          <div style={{ fontWeight: 700, fontSize: 16 }}>{formatCollegeValue(team[key], format)}</div>
                         </div>
                       ))}
                     </div>
@@ -450,15 +452,12 @@ const teamStatItems = [
 ]
 
 const collegeFootballStatItems = [
-  { label: 'Record', key: 'RECORD' },
-  { label: 'Games', key: 'GAMES' },
-  { label: 'Win %', key: 'WIN_PCT', format: value => `${(value * 100).toFixed(1)}%` },
-  { label: 'Pts/G', key: 'PTS', format: value => value.toFixed(1) },
-  { label: 'Opp Pts/G', key: 'OPP_PTS', format: value => value.toFixed(1) },
-  { label: 'Diff', key: 'POINT_DIFF', format: value => value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1) },
-  { label: 'Home', key: 'HOME_RECORD' },
-  { label: 'Away', key: 'AWAY_RECORD' },
-  { label: 'Last Game', key: 'LAST_GAME' },
+  { label: 'Games', key: 'games' },
+  { label: 'Win %', key: 'win_pct', format: value => `${(value * 100).toFixed(1)}%` },
+  { label: 'Pts/G', key: 'avg_points', format: value => value.toFixed(1) },
+  { label: 'Opp Pts/G', key: 'avg_allowed', format: value => value.toFixed(1) },
+  { label: 'Diff', key: 'point_diff', format: value => value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1) },
+  { label: 'Elo', key: 'elo', format: value => value.toFixed(0) },
 ]
 
 const rankingRules = {
@@ -484,14 +483,23 @@ const rankingItems = [
 ]
 
 const collegeFootballRankingItems = [
-  { label: 'Overall', key: 'overall' },
-  { label: 'Win %', key: 'winPct' },
-  { label: 'Offense', key: 'offense' },
-  { label: 'Defense', key: 'defense' },
-  { label: 'Point diff', key: 'pointDiff' },
-  { label: 'Home record', key: 'home' },
-  { label: 'Away record', key: 'away' },
+  { label: 'Overall rank', key: 'rank', format: value => `#${value}` },
+  { label: 'Win %', key: 'win_pct', format: value => `${(value * 100).toFixed(1)}%` },
+  { label: 'Pts/G', key: 'avg_points', format: value => value.toFixed(1) },
+  { label: 'Opp Pts/G', key: 'avg_allowed', format: value => value.toFixed(1) },
+  { label: 'Diff', key: 'point_diff', format: value => value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1) },
+  { label: 'Elo', key: 'elo', format: value => value.toFixed(0) },
 ]
+
+const formatCollegeValue = (value, format) => {
+  if (value === null || value === undefined || Number.isNaN(value)) return 'N/A'
+  return format ? format(value) : value
+}
+
+const formatRankingValue = (value, format) => {
+  if (value === null || value === undefined || Number.isNaN(value)) return 'N/A'
+  return format ? format(value) : `#${value}`
+}
 
 const buildTeamRankings = teamName => (
   Object.entries(rankingRules).reduce((rankings, [key, rule]) => {
