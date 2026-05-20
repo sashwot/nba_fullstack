@@ -33,7 +33,7 @@ export default function Layout() {
         {/* Logo */}
         <div style={{ padding: '0 1.5rem 2rem', borderBottom: '1px solid var(--border)' }}>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 28, color: 'var(--accent)', letterSpacing: 2 }}>
-            NBA
+            SPORTS
           </div>
           <div style={{ fontSize: 11, color: 'var(--muted)', letterSpacing: 3, textTransform: 'uppercase', marginTop: 2 }}>
             Win Predictor

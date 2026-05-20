@@ -1,0 +1,24 @@
+{
+  "version": "combined-v1",
+  "models": [
+    "RandomForestClassifier",
+    "XGBClassifier",
+    "MLPClassifier"
+  ],
+  "target": "home_win",
+  "feature_count": 12,
+  "features": [
+    "home_points_last5",
+    "away_points_last5",
+    "home_allowed_last5",
+    "away_allowed_last5",
+    "home_win_pct_last10",
+    "away_win_pct_last10",
+    "home_rest_days",
+    "away_rest_days",
+    "home_elo",
+    "away_elo",
+    "neutral_site",
+    "conference_game"
+  ]
+}

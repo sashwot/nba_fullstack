@@ -1,41 +1,44 @@
 from pydantic import BaseModel, ConfigDict, field_validator
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 class PredictionRequest(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
 
     home_team       : str
     away_team       : str
+    sport           : Literal["nba", "college_football"] = "nba"
     model_type      : Literal["xgboost", "combined"] = "xgboost"
-    NET_RTG_DIFF    : float
-    WIN_PCT_DIFF    : float
-    FG_PCT_DIFF     : float
-    FG3_PCT_DIFF    : float
-    PTS_DIFF        : float
-    AST_DIFF        : float
-    REB_DIFF        : float
-    TOV_DIFF        : float
-    STL_DIFF        : float
+    neutral_site    : bool = False
+    conference_game : bool = False
+    NET_RTG_DIFF    : float = 0.0
+    WIN_PCT_DIFF    : float = 0.0
+    FG_PCT_DIFF     : float = 0.0
+    FG3_PCT_DIFF    : float = 0.0
+    PTS_DIFF        : float = 0.0
+    AST_DIFF        : float = 0.0
+    REB_DIFF        : float = 0.0
+    TOV_DIFF        : float = 0.0
+    STL_DIFF        : float = 0.0
     HOME_ADV        : float = 1.0
     REST_DAYS       : int   = 2
     IS_BACK_TO_BACK : int   = 0
-    HOME_NET_RTG    : float
-    AWAY_NET_RTG    : float
-    HOME_WIN_PCT    : float
-    AWAY_WIN_PCT    : float
-    HOME_FG_PCT     : float
-    HOME_FG3_PCT    : float
-    HOME_AST        : float
-    HOME_REB        : float
-    HOME_TOV        : float
-    HOME_STL        : float
-    AWAY_FG_PCT     : float
-    AWAY_FG3_PCT    : float
-    AWAY_AST        : float
-    AWAY_REB        : float
-    AWAY_TOV        : float
-    AWAY_STL        : float
+    HOME_NET_RTG    : float = 0.0
+    AWAY_NET_RTG    : float = 0.0
+    HOME_WIN_PCT    : float = 0.0
+    AWAY_WIN_PCT    : float = 0.0
+    HOME_FG_PCT     : float = 0.0
+    HOME_FG3_PCT    : float = 0.0
+    HOME_AST        : float = 0.0
+    HOME_REB        : float = 0.0
+    HOME_TOV        : float = 0.0
+    HOME_STL        : float = 0.0
+    AWAY_FG_PCT     : float = 0.0
+    AWAY_FG3_PCT    : float = 0.0
+    AWAY_AST        : float = 0.0
+    AWAY_REB        : float = 0.0
+    AWAY_TOV        : float = 0.0
+    AWAY_STL        : float = 0.0
 
     @field_validator('HOME_WIN_PCT', 'AWAY_WIN_PCT')
     @classmethod
@@ -55,6 +58,8 @@ class PredictionResponse(BaseModel):
     predicted_winner     : str
     confidence           : str
     model_version        : str
+    team_stats           : Optional[list[dict[str, Any]]] = None
+    team_rankings        : Optional[list[dict[str, Any]]] = None
     created_at           : Optional[datetime] = None
 
 class PredictionHistory(BaseModel):

@@ -9,6 +9,12 @@ from sports.nba.combined_model import (
     build_prediction_features as build_combined_features,
     load_combined_artifacts,
 )
+from sports.collageFootball.combined_model import predict_game as predict_college_football_combined
+from sports.collageFootball.train_model import (
+    build_team_rankings as build_college_football_rankings,
+    load_data as load_college_football_data,
+)
+from sports.collageFootball.xgboost_model import predict_game as predict_college_football_xgboost
 import joblib, os, pandas as pd, json
 
 router = APIRouter(prefix="/api/predictions", tags=["predictions"])
@@ -136,6 +142,31 @@ def build_model_features(req: PredictionRequest) -> pd.DataFrame:
 def run_model(req: PredictionRequest) -> dict:
     global combined_model, combined_feature_cols, combined_schema
 
+    if req.sport == "college_football":
+        try:
+            predict_college_football = (
+                predict_college_football_combined
+                if req.model_type == "combined"
+                else predict_college_football_xgboost
+            )
+            return predict_college_football(
+                req.home_team,
+                req.away_team,
+                neutral_site=req.neutral_site,
+                conference_game=req.conference_game,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=(
+                    "College football model is not trained yet. Run "
+                    "`python3 backend/sports/collageFootball/train_model.py` and "
+                    "`python3 backend/sports/collageFootball/combined_model.py`."
+                ),
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     if req.model_type == "combined":
         try:
             if combined_model is None:
@@ -203,8 +234,29 @@ def predict(
         predicted_winner     = record.predicted_winner,
         confidence           = record.confidence,
         model_version        = record.model_version,
+        team_stats           = result.get("team_stats"),
+        team_rankings        = result.get("team_rankings"),
         created_at           = record.created_at,
     )
+
+@router.get("/team-rankings")
+def team_rankings(
+    sport: str,
+    teams: str,
+    user: User = Depends(get_current_user),
+):
+    team_names = [team.strip() for team in teams.split(",") if team.strip()]
+    if not team_names:
+        raise HTTPException(status_code=400, detail="Select at least one team.")
+
+    if sport == "college_football":
+        df = load_college_football_data(refresh_data=False)
+        return {
+            "sport": sport,
+            "rankings": build_college_football_rankings(df, team_names),
+        }
+
+    raise HTTPException(status_code=400, detail="Team rankings are only available for college football through this endpoint.")
 
 @router.get("/history", response_model=PredictionHistory)
 def history(

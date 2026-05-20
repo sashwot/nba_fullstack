@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { getStats, getHistory } from '../api/client'
 import useAuthStore from '../hooks/useAuth'
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 
 const MODEL_ACCURACY = [
   { name: 'XGBoost', version: 'v1.0.0', accuracy: '77.4%', color: 'var(--success)' },
@@ -20,9 +20,12 @@ export default function Dashboard() {
   }, [])
 
   const chartData = recent.map(p => ({
-    name: `${p.home_team.split(' ').pop()} vs ${p.away_team.split(' ').pop()}`,
+    name: `${shortTeamName(p.home_team)} vs ${shortTeamName(p.away_team)}`,
+    homeTeam: p.home_team,
+    awayTeam: p.away_team,
     home: Math.round(p.home_win_probability * 100),
     away: Math.round(p.away_win_probability * 100),
+    winner: p.predicted_winner,
   }))
 
   return (
@@ -60,35 +63,54 @@ export default function Dashboard() {
       </div>
 
       {/* Chart + CTA */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 16 }}>
-        {/* Chart */}
-        <div style={{
-          background: 'var(--card)', border: '1px solid var(--border)',
-          borderRadius: 10, padding: '1.5rem',
-        }}>
-          <h2 style={{ fontSize: 14, fontWeight: 500, marginBottom: '1.5rem', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1 }}>
-            Recent predictions — win probability
-          </h2>
+      <div style={dashboardGridStyle}>
+        <div style={chartCardStyle}>
+          <div style={chartHeaderStyle}>
+            <div>
+              <h2 style={chartTitleStyle}>Recent predictions</h2>
+              <p style={chartSubtitleStyle}>Win probability by matchup</p>
+            </div>
+            <div style={chartLegendStyle}>
+              <span style={legendItemStyle}><span style={legendDotStyle('#59e820')} />Home</span>
+              <span style={legendItemStyle}><span style={legendDotStyle('#7e6fc9')} />Away</span>
+            </div>
+          </div>
+
           {chartData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={chartData} barSize={16}>
-                <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#7d8590' }} />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#7d8590' }} unit="%" />
-                <Tooltip
-                  contentStyle={{ background: '#161b22', border: '1px solid #21262d', borderRadius: 8 }}
-                  labelStyle={{ color: '#e6edf3', fontSize: 12 }}
-                  formatter={(v) => [`${v}%`]}
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart
+                data={chartData}
+                layout="vertical"
+                margin={{ top: 4, right: 16, bottom: 6, left: 18 }}
+                barCategoryGap={14}
+              >
+                <CartesianGrid horizontal={false} stroke="rgba(255,255,255,0.06)" />
+                <XAxis
+                  type="number"
+                  domain={[0, 100]}
+                  tick={{ fontSize: 11, fill: '#7d8590' }}
+                  tickFormatter={value => `${value}%`}
+                  axisLine={false}
+                  tickLine={false}
                 />
-                <Bar dataKey="home" name="Home" radius={[4,4,0,0]}>
-                  {chartData.map((_, i) => <Cell key={i} fill="rgb(232, 219, 32)" />)}
-                </Bar>
-                <Bar dataKey="away" name="Away" radius={[4,4,0,0]}>
-                  {chartData.map((_, i) => <Cell key={i} fill="#7e6fc9" />)}
-                </Bar>
+                <YAxis
+                  dataKey="name"
+                  type="category"
+                  width={116}
+                  tick={{ fontSize: 12, fill: '#e6edf3' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  cursor={{ fill: 'rgba(255,255,255,0.04)' }}
+                  content={<ProbabilityTooltip />}
+                />
+                <Bar dataKey="home" name="Home" stackId="probability" fill="#59e820" radius={[6, 0, 0, 6]} />
+                <Bar dataKey="away" name="Away" stackId="probability" fill="#7e6fc9" radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
-            <div style={{ height: 220, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)', fontSize: 14 }}>
+            <div style={{ height: 260, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)', fontSize: 14 }}>
               No predictions yet
             </div>
           )}
@@ -131,4 +153,111 @@ export default function Dashboard() {
       </div>
     </div>
   )
+}
+
+function shortTeamName(teamName) {
+  const parts = teamName.split(' ')
+  return parts.length > 1 ? parts.slice(-2).join(' ') : teamName
+}
+
+function ProbabilityTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null
+
+  const row = payload[0].payload
+  return (
+    <div style={tooltipStyle}>
+      <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>{row.name}</div>
+      <div style={tooltipRowStyle}>
+        <span>{row.homeTeam}</span>
+        <strong style={{ color: '#59e820' }}>{row.home}%</strong>
+      </div>
+      <div style={tooltipRowStyle}>
+        <span>{row.awayTeam}</span>
+        <strong style={{ color: '#7e6fc9' }}>{row.away}%</strong>
+      </div>
+      <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.09)', fontSize: 12 }}>
+        Predicted: <strong>{row.winner}</strong>
+      </div>
+    </div>
+  )
+}
+
+const dashboardGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) 300px',
+  gap: 16,
+  alignItems: 'start',
+}
+
+const chartCardStyle = {
+  background: 'linear-gradient(180deg, rgba(21,22,41,0.98), rgba(17,19,24,0.98))',
+  border: '1px solid var(--border)',
+  borderRadius: 10,
+  padding: '1.25rem 1.25rem 1rem',
+  boxShadow: '0 18px 45px rgba(0,0,0,0.22)',
+}
+
+const chartHeaderStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: 16,
+  alignItems: 'flex-start',
+  marginBottom: 12,
+}
+
+const chartTitleStyle = {
+  fontSize: 14,
+  fontWeight: 700,
+  marginBottom: 2,
+  color: 'var(--text)',
+  textTransform: 'uppercase',
+  letterSpacing: 1,
+}
+
+const chartSubtitleStyle = {
+  color: 'var(--muted)',
+  fontSize: 13,
+}
+
+const chartLegendStyle = {
+  display: 'flex',
+  gap: 12,
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  justifyContent: 'flex-end',
+  paddingTop: 2,
+}
+
+const legendItemStyle = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 6,
+  color: 'var(--muted)',
+  fontSize: 12,
+}
+
+const legendDotStyle = color => ({
+  width: 9,
+  height: 9,
+  borderRadius: 999,
+  background: color,
+  boxShadow: `0 0 14px ${color}`,
+})
+
+const tooltipStyle = {
+  background: '#161b22',
+  border: '1px solid #21262d',
+  borderRadius: 8,
+  padding: '10px 12px',
+  color: 'var(--text)',
+  boxShadow: '0 12px 28px rgba(0,0,0,0.35)',
+  minWidth: 210,
+}
+
+const tooltipRowStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: 16,
+  fontSize: 13,
+  lineHeight: 1.7,
 }

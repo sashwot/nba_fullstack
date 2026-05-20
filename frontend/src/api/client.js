@@ -55,6 +55,8 @@ export const predict        = (data) => api.post('/predictions/predict', data)
 export const getHistory     = (page=1, per_page=10) =>
   api.get(`/predictions/history?page=${page}&per_page=${per_page}`)
 export const getStats       = () => api.get('/predictions/stats')
+export const getTeamRankings = (sport, teams) =>
+  api.get('/predictions/team-rankings', { params: { sport, teams: teams.join(',') } })
 export const deletePrediction = (id) => api.delete(`/predictions/${id}`)
 
 // Watch parties

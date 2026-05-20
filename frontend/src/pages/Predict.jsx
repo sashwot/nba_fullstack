@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { predict } from '../api/client'
+import { getTeamRankings, predict } from '../api/client'
 import toast from 'react-hot-toast'
 
 const TEAMS = [
@@ -11,6 +11,17 @@ const TEAMS = [
   'Utah Jazz','Brooklyn Nets','Toronto Raptors','Atlanta Hawks',
   'Memphis Grizzlies','Charlotte Hornets','Portland Trail Blazers',
   'San Antonio Spurs','Detroit Pistons','Washington Wizards',
+].sort()
+
+const COLLEGE_FOOTBALL_TEAMS = [
+  'Alabama','Arizona State','Army','Auburn','Boise State','BYU',
+  'Clemson','Colorado','Duke','Florida','Florida State','Georgia',
+  'Georgia Tech','Illinois','Indiana','Iowa State','Kansas State',
+  'Louisville','LSU','Memphis','Miami','Michigan','Missouri',
+  'Nebraska','New Mexico','Notre Dame','Ohio State','Oklahoma',
+  'Ole Miss','Oregon','Penn State','SMU','South Carolina','Syracuse',
+  'Tennessee','Texas','Texas A&M','UNLV','USC','Utah','Washington',
+  'Wisconsin',
 ].sort()
 
 const TEAM_STATS = {
@@ -47,20 +58,49 @@ const TEAM_STATS = {
 }
 
 export default function Predict() {
+  const [sport, setSport] = useState('nba')
   const [homeTeam, setHomeTeam] = useState('')
   const [awayTeam, setAwayTeam] = useState('')
   const [modelType, setModelType] = useState('xgboost')
   const [restDays, setRestDays] = useState(2)
   const [b2b, setB2b]           = useState(0)
+  const [neutralSite, setNeutralSite] = useState(false)
+  const [conferenceGame, setConferenceGame] = useState(false)
   const [result, setResult]     = useState(null)
   const [loading, setLoading]   = useState(false)
+  const [rankingLoading, setRankingLoading] = useState(false)
+  const [collegeRankings, setCollegeRankings] = useState([])
   const [showRankings, setShowRankings] = useState(false)
 
+  const currentTeams = sport === 'nba' ? TEAMS : COLLEGE_FOOTBALL_TEAMS
+  const sportLabel = sport === 'nba' ? 'NBA' : 'CollageFootball'
+
+  const handleSportChange = value => {
+    setSport(value)
+    setHomeTeam('')
+    setAwayTeam('')
+    setResult(null)
+    setCollegeRankings([])
+    setShowRankings(false)
+  }
+
   const buildPayload = () => {
+    if (sport === 'college_football') {
+      return {
+        sport,
+        home_team: homeTeam,
+        away_team: awayTeam,
+        model_type: modelType,
+        neutral_site: neutralSite,
+        conference_game: conferenceGame,
+      }
+    }
+
     const h = TEAM_STATS[homeTeam]
     const a = TEAM_STATS[awayTeam]
     return {
       home_team: homeTeam, away_team: awayTeam,
+      sport,
       model_type: modelType,
       NET_RTG_DIFF: h.net - a.net,
       WIN_PCT_DIFF: (h.w - a.w) / 82,
@@ -88,6 +128,10 @@ export default function Predict() {
     try {
       const { data } = await predict(buildPayload())
       setResult(data)
+      if (sport === 'college_football') {
+        setCollegeRankings(data.team_rankings || [])
+        setShowRankings(Boolean(data.team_rankings?.length))
+      }
       toast.success('Prediction saved!')
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Prediction failed')
@@ -96,39 +140,73 @@ export default function Predict() {
     }
   }
 
-  const handleTeamRanking = () => {
+  const handleTeamRanking = async () => {
     if (!homeTeam && !awayTeam) return toast.error('Select at least one team')
+    if (sport === 'college_football') {
+      setRankingLoading(true)
+      try {
+        const teams = [homeTeam, awayTeam].filter(Boolean)
+        const { data } = await getTeamRankings('college_football', teams)
+        setCollegeRankings(data.rankings || [])
+        setShowRankings(true)
+      } catch (err) {
+        toast.error(err.response?.data?.detail || 'Could not load rankings')
+      } finally {
+        setRankingLoading(false)
+      }
+      return
+    }
+
     setShowRankings(true)
   }
 
   const homeProb = result ? Math.round(result.home_win_probability * 100) : 0
   const awayProb = result ? Math.round(result.away_win_probability * 100) : 0
-  const matchupStats = result && homeTeam && awayTeam
+  const matchupStats = result && sport === 'nba' && homeTeam && awayTeam
     ? [buildTeamStatOutput(homeTeam), buildTeamStatOutput(awayTeam)]
     : []
-  const selectedRankings = [homeTeam, awayTeam]
+  const collegeFootballStats = result && sport === 'college_football'
+    ? result.team_stats || []
+    : []
+  const selectedRankings = sport === 'nba' ? [homeTeam, awayTeam]
     .filter(Boolean)
-    .map(teamName => ({ teamName, rankings: buildTeamRankings(teamName) }))
+    .map(teamName => ({ teamName, rankings: buildTeamRankings(teamName) })) : []
+  const displayedRankings = sport === 'nba' ? selectedRankings : collegeRankings
+  const displayedRankingItems = sport === 'nba' ? rankingItems : collegeFootballRankingItems
 
   return (
     <div className="fade-up">
       <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 42, letterSpacing: 2, color: 'var(--accent)', marginBottom: '0.25rem' }}>
-        PREDICT
+        PREDICT {sportLabel.toUpperCase()}
       </h1>
       <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: '2rem' }}>
-        Select teams and game context to generate a win probability
+        Active sport: <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{sportLabel}</span>
       </p>
+
+      <div style={{ ...cardStyle, marginBottom: 24 }}>
+        <div style={sectionLabel}>Sport</div>
+        <div style={sportChoiceGridStyle}>
+          <button type="button" onClick={() => handleSportChange('nba')} style={sportChoiceButtonStyle(sport === 'nba')}>
+            <span style={sportChoiceTitleStyle}>NBA</span>
+            <span style={sportChoiceMetaStyle}>Basketball teams</span>
+          </button>
+          <button type="button" onClick={() => handleSportChange('college_football')} style={sportChoiceButtonStyle(sport === 'college_football')}>
+            <span style={sportChoiceTitleStyle}>CollageFootball</span>
+            <span style={sportChoiceMetaStyle}>College football teams</span>
+          </button>
+        </div>
+      </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginBottom: 24 }}>
         {/* Home team */}
         <div style={cardStyle}>
           <div style={sectionLabel}>Home team</div>
-          <select value={homeTeam} onChange={e => { setHomeTeam(e.target.value); setResult(null); setShowRankings(false) }}
+          <select value={homeTeam} onChange={e => { setHomeTeam(e.target.value); setResult(null); setCollegeRankings([]); setShowRankings(false) }}
             style={selectStyle}>
-            <option value="">Select team...</option>
-            {TEAMS.map(t => <option key={t} value={t}>{t}</option>)}
+            <option value="">Select {sportLabel} team...</option>
+            {currentTeams.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
-          {homeTeam && TEAM_STATS[homeTeam] && (
+          {sport === 'nba' && homeTeam && TEAM_STATS[homeTeam] && (
             <div style={{ marginTop: 16 }}>
               {statRow('Net Rating', TEAM_STATS[homeTeam].net.toFixed(1))}
               {statRow('Win %', (TEAM_STATS[homeTeam].w/82*100).toFixed(1) + '%')}
@@ -141,12 +219,12 @@ export default function Predict() {
         {/* Away team */}
         <div style={cardStyle}>
           <div style={sectionLabel}>Away team</div>
-          <select value={awayTeam} onChange={e => { setAwayTeam(e.target.value); setResult(null); setShowRankings(false) }}
+          <select value={awayTeam} onChange={e => { setAwayTeam(e.target.value); setResult(null); setCollegeRankings([]); setShowRankings(false) }}
             style={selectStyle}>
-            <option value="">Select team...</option>
-            {TEAMS.map(t => <option key={t} value={t}>{t}</option>)}
+            <option value="">Select {sportLabel} team...</option>
+            {currentTeams.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
-          {awayTeam && TEAM_STATS[awayTeam] && (
+          {sport === 'nba' && awayTeam && TEAM_STATS[awayTeam] && (
             <div style={{ marginTop: 16 }}>
               {statRow('Net Rating', TEAM_STATS[awayTeam].net.toFixed(1))}
               {statRow('Win %', (TEAM_STATS[awayTeam].w/82*100).toFixed(1) + '%')}
@@ -166,19 +244,34 @@ export default function Predict() {
             <option value="combined">Combined RF + XGB + NN</option>
           </select>
         </div>
-        <div>
-          <div style={sectionLabel}>Rest days (home)</div>
-          <select value={restDays} onChange={e => setRestDays(Number(e.target.value))} style={{ ...selectStyle, width: 140 }}>
-            {[0,1,2,3,4,5].map(d => <option key={d} value={d}>{d} day{d !== 1 ? 's' : ''}</option>)}
-          </select>
-        </div>
-        <div>
-          <div style={sectionLabel}>Back-to-back?</div>
-          <select value={b2b} onChange={e => setB2b(Number(e.target.value))} style={{ ...selectStyle, width: 140 }}>
-            <option value={0}>No</option>
-            <option value={1}>Yes</option>
-          </select>
-        </div>
+        {sport === 'nba' ? (
+          <>
+            <div>
+              <div style={sectionLabel}>Rest days (home)</div>
+              <select value={restDays} onChange={e => setRestDays(Number(e.target.value))} style={{ ...selectStyle, width: 140 }}>
+                {[0,1,2,3,4,5].map(d => <option key={d} value={d}>{d} day{d !== 1 ? 's' : ''}</option>)}
+              </select>
+            </div>
+            <div>
+              <div style={sectionLabel}>Back-to-back?</div>
+              <select value={b2b} onChange={e => setB2b(Number(e.target.value))} style={{ ...selectStyle, width: 140 }}>
+                <option value={0}>No</option>
+                <option value={1}>Yes</option>
+              </select>
+            </div>
+          </>
+        ) : (
+          <>
+            <label style={checkboxLabelStyle}>
+              <input type="checkbox" checked={neutralSite} onChange={e => { setNeutralSite(e.target.checked); setResult(null) }} />
+              Neutral site
+            </label>
+            <label style={checkboxLabelStyle}>
+              <input type="checkbox" checked={conferenceGame} onChange={e => { setConferenceGame(e.target.checked); setResult(null) }} />
+              Conference game
+            </label>
+          </>
+        )}
       </div>
 
       <div style={actionRowStyle}>
@@ -191,28 +284,28 @@ export default function Predict() {
           }}>
           {loading ? 'Running model...' : 'PREDICT OUTCOME ->'}
         </button>
-        <button onClick={handleTeamRanking} disabled={!homeTeam && !awayTeam}
+        <button onClick={handleTeamRanking} disabled={rankingLoading || (!homeTeam && !awayTeam)}
           style={{
             ...secondaryButtonStyle,
             opacity: homeTeam || awayTeam ? 1 : 0.55,
             cursor: homeTeam || awayTeam ? 'pointer' : 'not-allowed',
           }}>
-          TEAM RANKING
+          {rankingLoading ? 'LOADING RANKINGS...' : 'TEAM RANKING'}
         </button>
       </div>
 
-      {showRankings && selectedRankings.length > 0 && (
+      {showRankings && displayedRankings.length > 0 && (
         <div className="fade-up" style={{ ...cardStyle, marginBottom: 24 }}>
           <div style={{ ...sectionLabel, marginBottom: 12 }}>Team ranking</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-            {selectedRankings.map(({ teamName, rankings }) => (
+            {displayedRankings.map(({ teamName, rankings }) => (
               <div key={teamName} style={teamStatsCardStyle}>
                 <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>{teamName}</div>
                 <div style={rankingGridStyle}>
-                  {rankingItems.map(({ label, key }) => (
+                  {displayedRankingItems.map(({ label, key }) => (
                     <div key={key} style={rankingRowStyle}>
                       <span style={{ color: 'var(--muted)' }}>{label}</span>
-                      <span style={{ fontWeight: 700 }}>#{rankings[key]}</span>
+                      <span style={{ fontWeight: 700 }}>{rankings[key] ? `#${rankings[key]}` : 'N/A'}</span>
                     </div>
                   ))}
                 </div>
@@ -257,7 +350,42 @@ export default function Predict() {
             </div>
           </div>
 
-          <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
+          {sport === 'college_football' && (
+            <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
+              <div style={{ ...sectionLabel, marginBottom: 12 }}>Game context</div>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', color: 'var(--muted)', fontSize: 13 }}>
+                <span>Sport: CollageFootball</span>
+                <span>Neutral site: {neutralSite ? 'Yes' : 'No'}</span>
+                <span>Conference game: {conferenceGame ? 'Yes' : 'No'}</span>
+              </div>
+            </div>
+          )}
+
+          {sport === 'college_football' && collegeFootballStats.length > 0 && (
+            <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
+              <div style={{ ...sectionLabel, marginBottom: 12 }}>Team stats</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
+                {collegeFootballStats.map(team => (
+                  <div key={team.TEAM} style={teamStatsCardStyle}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>{team.TEAM}</div>
+                      <div style={{ color: 'var(--muted)', fontSize: 12 }}>{team.SEASON}</div>
+                    </div>
+                    <div style={statsGridStyle}>
+                      {collegeFootballStatItems.map(({ label, key, format }) => (
+                        <div key={key} style={statTileStyle}>
+                          <div style={{ color: 'var(--muted)', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.8 }}>{label}</div>
+                          <div style={{ fontWeight: 700, fontSize: 16 }}>{format ? format(team[key]) : team[key]}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {sport === 'nba' && <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
             <div style={{ ...sectionLabel, marginBottom: 12 }}>Output stats</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
               {matchupStats.map(team => (
@@ -277,7 +405,7 @@ export default function Predict() {
                 </div>
               ))}
             </div>
-          </div>
+          </div>}
         </div>
       )}
     </div>
@@ -321,6 +449,18 @@ const teamStatItems = [
   { label: 'NET RTG', key: 'NET_RTG', format: value => value.toFixed(1) },
 ]
 
+const collegeFootballStatItems = [
+  { label: 'Record', key: 'RECORD' },
+  { label: 'Games', key: 'GAMES' },
+  { label: 'Win %', key: 'WIN_PCT', format: value => `${(value * 100).toFixed(1)}%` },
+  { label: 'Pts/G', key: 'PTS', format: value => value.toFixed(1) },
+  { label: 'Opp Pts/G', key: 'OPP_PTS', format: value => value.toFixed(1) },
+  { label: 'Diff', key: 'POINT_DIFF', format: value => value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1) },
+  { label: 'Home', key: 'HOME_RECORD' },
+  { label: 'Away', key: 'AWAY_RECORD' },
+  { label: 'Last Game', key: 'LAST_GAME' },
+]
+
 const rankingRules = {
   overall: { stat: 'w', direction: 'desc' },
   net: { stat: 'net', direction: 'desc' },
@@ -341,6 +481,16 @@ const rankingItems = [
   { label: 'Assists', key: 'assists' },
   { label: 'FG%', key: 'fg' },
   { label: '3P%', key: 'threes' },
+]
+
+const collegeFootballRankingItems = [
+  { label: 'Overall', key: 'overall' },
+  { label: 'Win %', key: 'winPct' },
+  { label: 'Offense', key: 'offense' },
+  { label: 'Defense', key: 'defense' },
+  { label: 'Point diff', key: 'pointDiff' },
+  { label: 'Home record', key: 'home' },
+  { label: 'Away record', key: 'away' },
 ]
 
 const buildTeamRankings = teamName => (
@@ -371,6 +521,41 @@ const selectStyle = {
   width: '100%', padding: '10px 12px', fontSize: 14,
   background: 'var(--surface)', border: '1px solid var(--border)',
   borderRadius: 8, color: 'var(--text)', outline: 'none',
+}
+const sportChoiceGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: '1fr 1fr',
+  gap: 12,
+  maxWidth: 560,
+}
+const sportChoiceButtonStyle = active => ({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: 4,
+  padding: '14px 16px',
+  border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
+  borderRadius: 8,
+  background: active ? 'rgba(232, 160, 32, 0.14)' : 'var(--surface)',
+  color: active ? 'var(--accent)' : 'var(--text)',
+  cursor: 'pointer',
+  textAlign: 'left',
+})
+const sportChoiceTitleStyle = {
+  fontSize: 16,
+  fontWeight: 800,
+  letterSpacing: 0.4,
+}
+const sportChoiceMetaStyle = {
+  fontSize: 14,
+  color: 'var(--muted)',
+}
+const checkboxLabelStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  color: 'var(--text)',
+  fontSize: 14,
 }
 const actionRowStyle = {
   display: 'flex',
