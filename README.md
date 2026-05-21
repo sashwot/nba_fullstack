@@ -48,6 +48,10 @@ nba_fullstack/
 │   │       └── History.jsx
 │   ├── Dockerfile
 │   └── nginx.conf
+├── AWS/
+│   ├── cloudformation/         # scalable ECS/Fargate + RDS deployment
+│   ├── scripts/                # deploy/build helper scripts
+│   └── README.md               # AWS deployment runbook
 └── docker-compose.yml
 ```
 
@@ -111,6 +115,29 @@ docker-compose up --build
 # frontend → http://localhost:5173
 # backend  → http://localhost:8000/docs
 ```
+
+## Scalable AWS Deployment
+
+AWS deployment files live in `AWS/`.
+
+The scalable deployment uses:
+
+- ECS Fargate for frontend and backend services
+- Application Load Balancer routing `/api/*` to FastAPI
+- ECR for Docker images
+- RDS MySQL for the database
+- Secrets Manager for database and JWT secrets
+- ECS Service Auto Scaling
+
+Start with:
+
+```bash
+bash AWS/scripts/deploy-base.sh
+bash AWS/scripts/build-and-push.sh
+bash AWS/scripts/deploy-app.sh
+```
+
+See `AWS/README.md` for the full step-by-step deployment flow.
 
 ## API Endpoints
 

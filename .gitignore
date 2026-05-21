@@ -1,1 +1,5 @@
 /.venv
+AWS/.env
+backend/.env
+backend/.venv
+frontend/node_modules

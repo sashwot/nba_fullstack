@@ -60,6 +60,10 @@ def root():
 def health():
     return {"status": "healthy"}
 
+@app.get("/api/health")
+def api_health():
+    return {"status": "healthy"}
+
 @app.get("/api/users/me", response_model=UserResponse)
 def me(current_user=Depends(get_current_user)):
     return current_user
