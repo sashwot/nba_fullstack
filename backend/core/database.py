@@ -1,15 +1,24 @@
 from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from core.config import get_settings
+import logging
+import time
 
 settings = get_settings()
+log = logging.getLogger(__name__)
+
+connect_args = {}
+if settings.DB_SSL:
+    connect_args["ssl"] = {"ca": settings.DB_SSL_CA} if settings.DB_SSL_CA else {}
 
 engine = create_engine(
     settings.DATABASE_URL,
     pool_pre_ping=True,
     pool_recycle=3600,
-    echo=settings.ENV == "development"
+    echo=settings.ENV == "development",
+    connect_args=connect_args,
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -23,4 +32,17 @@ def get_db():
         db.close()
 
 def create_tables():
-    Base.metadata.create_all(bind=engine)
+    for attempt in range(1, settings.DB_CONNECT_RETRIES + 1):
+        try:
+            Base.metadata.create_all(bind=engine)
+            return
+        except OperationalError:
+            if attempt == settings.DB_CONNECT_RETRIES:
+                raise
+            log.warning(
+                "Database not ready; retrying in %s seconds (%s/%s)",
+                settings.DB_CONNECT_RETRY_SECONDS,
+                attempt,
+                settings.DB_CONNECT_RETRIES,
+            )
+            time.sleep(settings.DB_CONNECT_RETRY_SECONDS)

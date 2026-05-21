@@ -1,5 +1,9 @@
 /.venv
+__pycache__/
+*.pyc
 AWS/.env
+Azure/.env
+.azure-dotnet-bundle
 backend/.env
 backend/.venv
 frontend/node_modules

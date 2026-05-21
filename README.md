@@ -52,6 +52,10 @@ nba_fullstack/
 │   ├── cloudformation/         # scalable ECS/Fargate + RDS deployment
 │   ├── scripts/                # deploy/build helper scripts
 │   └── README.md               # AWS deployment runbook
+├── Azure/
+│   ├── bicep/                  # scalable Container Apps + MySQL deployment
+│   ├── scripts/                # deploy/build helper scripts
+│   └── README.md               # Azure deployment runbook
 └── docker-compose.yml
 ```
 
@@ -138,6 +142,44 @@ bash AWS/scripts/deploy-app.sh
 ```
 
 See `AWS/README.md` for the full step-by-step deployment flow.
+
+## Scalable Azure Deployment
+
+Azure deployment files live in `Azure/`.
+
+The scalable deployment uses:
+
+- Azure Container Apps for frontend and backend services
+- Azure Container Registry for Docker images
+- Azure Database for MySQL Flexible Server
+- Log Analytics for app logs
+- Container Apps autoscaling
+
+Start with:
+
+```bash
+bash Azure/scripts/deploy-base.sh
+bash Azure/scripts/build-and-push.sh
+bash Azure/scripts/deploy-app.sh
+```
+
+See `Azure/README.md` for the full step-by-step deployment flow.
+
+For Azure student subscriptions where managed MySQL is blocked, the scalable demo path is Azure Container Apps plus an external MySQL-compatible database:
+
+```bash
+bash Azure/scripts/deploy-base-external-db.sh
+bash Azure/scripts/build-and-push.sh
+bash Azure/scripts/deploy-app-external-db.sh
+```
+
+For a simpler non-scalable demo with MySQL in Docker, use:
+
+```bash
+bash Azure/scripts/deploy-base-docker-mysql.sh
+bash Azure/scripts/build-and-push.sh
+bash Azure/scripts/deploy-app-docker-mysql.sh
+```
 
 ## API Endpoints
 

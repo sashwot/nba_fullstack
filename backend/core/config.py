@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     ENV: str = "development"
     FRONTEND_URL: str = "http://localhost:5173"
+    DB_CONNECT_RETRIES: int = 30
+    DB_CONNECT_RETRY_SECONDS: int = 2
+    DB_SSL: bool = False
+    DB_SSL_CA: str = ""
 
     @property
     def DATABASE_URL(self) -> str:
