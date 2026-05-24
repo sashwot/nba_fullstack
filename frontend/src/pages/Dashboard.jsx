@@ -169,7 +169,7 @@ function ProbabilityTooltip({ active, payload }) {
       <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>{row.name}</div>
       <div style={tooltipRowStyle}>
         <span>{row.homeTeam}</span>
-        <strong style={{ color: '#59e820' }}>{row.home}%</strong>
+        <strong style={{ color: '#e6edf3' }}>{row.home}%</strong>
       </div>
       <div style={tooltipRowStyle}>
         <span>{row.awayTeam}</span>
