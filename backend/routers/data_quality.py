@@ -1,0 +1,92 @@
+from fastapi import APIRouter, HTTPException
+import pandas as pd
+
+from data_quality.collage_football_quality import (
+    DATA_PATH as COLLEGE_FOOTBALL_DATA_PATH,
+    clean_data as clean_college_football_data,
+    data_check as check_college_football_data,
+)
+from data_quality.nba_data_quality import (
+    DATA_PATH as NBA_DATA_PATH,
+    clean_data as clean_nba_data,
+    data_check as check_nba_data,
+)
+
+
+router = APIRouter(prefix="/api/data-quality", tags=["data-quality"])
+
+SPORT_CONFIG = {
+    "nba": {
+        "label": "NBA",
+        "data_path": NBA_DATA_PATH,
+        "check": check_nba_data,
+        "clean": clean_nba_data,
+    },
+    "college-football": {
+        "label": "College Football",
+        "data_path": COLLEGE_FOOTBALL_DATA_PATH,
+        "check": check_college_football_data,
+        "clean": clean_college_football_data,
+    },
+}
+
+SPORT_ALIASES = {
+    "nba": "nba",
+    "college-football": "college-football",
+    "college_football": "college-football",
+    "collage-football": "college-football",
+    "collage_football": "college-football",
+}
+
+
+def _json_safe(value):
+    if pd.isna(value):
+        return None
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return value
+
+
+def _records(df):
+    safe_df = df.copy()
+    for column in safe_df.columns:
+        safe_df[column] = safe_df[column].map(_json_safe)
+    return safe_df.to_dict(orient="records")
+
+
+def _series_to_dict(series):
+    return {str(key): _json_safe(value) for key, value in series.to_dict().items()}
+
+
+def _describe_to_dict(df):
+    summary = df.describe().reset_index().rename(columns={"index": "stat"})
+    return _records(summary)
+
+
+@router.get("/{sport}")
+def get_data_quality(sport: str):
+    sport_key = SPORT_ALIASES.get(sport)
+    config = SPORT_CONFIG.get(sport_key)
+    if not config:
+        raise HTTPException(status_code=404, detail="Unknown sport.")
+
+    checked_df = config["check"](verbose=False)
+    cleaned_df, cleaning_report = config["clean"](verbose=False, return_report=True)
+
+    return {
+        "sport": sport_key,
+        "label": config["label"],
+        "data_path": str(config["data_path"]),
+        "check": {
+            "shape": list(checked_df.shape),
+            "data_types": {column: str(dtype) for column, dtype in checked_df.dtypes.items()},
+            "missing_values": _series_to_dict(checked_df.isnull().sum()),
+            "summary": _describe_to_dict(checked_df),
+            "preview": _records(checked_df.head(5)),
+        },
+        "clean": {
+            **cleaning_report,
+            "missing_values_after": _series_to_dict(cleaned_df.isnull().sum()),
+            "preview": _records(cleaned_df.head(5)),
+        },
+    }

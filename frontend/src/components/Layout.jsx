@@ -7,6 +7,7 @@ const NAV = [
   { to: '/predict', icon: '◎', label: 'Predict'   },
   { to: '/history', icon: '≡', label: 'History'   },
   { to: '/accuracy', icon: '◈', label: 'Accuracy' },
+  { to: '/quality', icon: '▣', label: 'Quality' },
   { to: '/watchparty', icon: '◉', label: 'WatchParty' },
 ]
 

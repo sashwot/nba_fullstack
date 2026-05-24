@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard'
 import Predict from './pages/Predict'
 import History from './pages/History'
 import Accuracy from './pages/Accuracy'
+import Quality from './pages/Quality'
 import WatchPartyHome from './pages/WatchPartyHome'
 import WatchPartyCreate from './pages/WatchPartyCreate'
 import WatchPartyJoin from './pages/WatchPartyJoin'
@@ -44,6 +45,7 @@ export default function App() {
           <Route path="predict" element={<Predict />} />
           <Route path="history" element={<History />} />
           <Route path="accuracy" element={<Accuracy />} />
+          <Route path="quality" element={<Quality />} />
           <Route path="watchparty" element={<WatchPartyHome />} />
           <Route path="watchparty/create" element={<WatchPartyCreate />} />
           <Route path="watchparty/join" element={<WatchPartyJoin />} />

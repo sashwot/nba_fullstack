@@ -59,6 +59,9 @@ export const getTeamRankings = (sport, teams) =>
   api.get('/predictions/team-rankings', { params: { sport, teams: teams.join(',') } })
 export const deletePrediction = (id) => api.delete(`/predictions/${id}`)
 
+// Data quality
+export const getDataQuality = (sport) => api.get(`/data-quality/${sport}`)
+
 // Watch parties
 export const createParty = (data) => api.post('/parties', data)
 export const listParties = () => api.get('/parties')
