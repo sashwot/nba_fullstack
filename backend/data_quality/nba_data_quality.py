@@ -1,11 +1,10 @@
 from pathlib import Path
-from io import StringIO
 
 import pandas as pd
 
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "data" / "nba_games.csv"
-
+MISSING_VALUE_THRESHOLD_RATIO = 0.5
 REQUIRED_COLUMNS = [
     "date",
     "home_team",
@@ -17,7 +16,6 @@ REQUIRED_COLUMNS = [
     "home_turnovers",
     "away_turnovers",
 ]
-MISSING_VALUE_THRESHOLD_RATIO = 0.5
 
 
 def load_nba_games():
@@ -32,31 +30,21 @@ def load_nba_games():
 
     df["date"] = pd.to_datetime(df["date"])
     return df.sort_values("date").reset_index(drop=True)
-
-
-def data_check(verbose=True):
+def data_check():
     df = load_nba_games()
     shape = df.shape
     data_type = df.dtypes
     null_val = df.isnull().sum()
-    stats = df.describe()
+    stats = df.summary()
+    information = df.info()
+    print(f'The same of the data: {shape}')
+    print(f'The data type of the col: {data_type}')
+    print(f'The null values: {null_val}')
+    print(f'The stats of the data: {stats}')
+    print(f'Information of the data: {information}')
 
-    info_buffer = StringIO()
-    df.info(buf=info_buffer)
-    information = info_buffer.getvalue()
-
-    if verbose:
-        print(f"The shape of the data: {shape}")
-        print(f"The data type of the columns:\n{data_type}")
-        print(f"The null values:\n{null_val}")
-        print(f"The stats of the data:\n{stats}")
-        print(f"Information of the data:\n{information}")
-
-    return df
-
-
-def clean_data(threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO, verbose=True, return_report=False):
-    df = data_check(verbose=verbose)
+def clean_data(threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO):
+    df = data_check()
     total_rows = len(df)
     missing_value_threshold = total_rows * threshold_ratio
     missing_values = df.isnull().sum()
@@ -80,28 +68,17 @@ def clean_data(threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO, verbose=True, retu
         df[column] = df[column].fillna(fill_value)
         imputed_columns.append(column)
 
-    report = {
-        "threshold_ratio": threshold_ratio,
-        "missing_value_threshold": int(missing_value_threshold),
-        "dropped_columns": columns_to_drop,
-        "imputed_columns": imputed_columns,
-        "cleaned_shape": list(df.shape),
-    }
-
-    if verbose:
-        print(f"Missing value threshold: {missing_value_threshold:.0f} rows")
-        print(f"Dropped columns with missing values above threshold: {columns_to_drop}")
-        print(f"Imputed columns with missing values at or below threshold: {imputed_columns}")
-        print(f"Cleaned data shape: {df.shape}")
-
-    if return_report:
-        return df, report
+    print(f"Missing value threshold: {missing_value_threshold:.0f} rows")
+    print(f"Dropped columns with missing values above threshold: {columns_to_drop}")
+    print(f"Imputed columns with missing values at or below threshold: {imputed_columns}")
+    print(f"Cleaned data shape: {df.shape}")
 
     return df
 
 
+
 if __name__ == "__main__":
-    df = clean_data()
+    df = load_nba_games()
 
     print(f"Loaded {len(df)} NBA games from {DATA_PATH}")
     print(df.head())
