@@ -1,4 +1,7 @@
 from fastapi import APIRouter, HTTPException
+import math
+from numbers import Real
+
 import pandas as pd
 
 from data_quality.collage_football_quality import (
@@ -40,18 +43,29 @@ SPORT_ALIASES = {
 
 
 def _json_safe(value):
-    if pd.isna(value):
+    if value is None:
         return None
+
+    if isinstance(value, Real):
+        if not math.isfinite(value):
+            return None
+        return value
+
+    missing = pd.isna(value)
+    if isinstance(missing, bool) and missing:
+        return None
+
     if hasattr(value, "isoformat"):
         return value.isoformat()
+
     return value
 
 
 def _records(df):
-    safe_df = df.copy()
-    for column in safe_df.columns:
-        safe_df[column] = safe_df[column].map(_json_safe)
-    return safe_df.to_dict(orient="records")
+    return [
+        {str(column): _json_safe(value) for column, value in row.items()}
+        for row in df.to_dict(orient="records")
+    ]
 
 
 def _series_to_dict(series):
@@ -86,7 +100,11 @@ def get_data_quality(sport: str):
         },
         "clean": {
             **cleaning_report,
+            "shape": list(cleaned_df.shape),
+            "data_types": {column: str(dtype) for column, dtype in cleaned_df.dtypes.items()},
             "missing_values_after": _series_to_dict(cleaned_df.isnull().sum()),
+            "summary": _describe_to_dict(cleaned_df),
             "preview": _records(cleaned_df.head(5)),
+            "data": _records(cleaned_df),
         },
     }

@@ -71,7 +71,7 @@ export default function Dashboard() {
               <p style={chartSubtitleStyle}>Win probability by matchup</p>
             </div>
             <div style={chartLegendStyle}>
-              <span style={legendItemStyle}><span style={legendDotStyle('#59e820')} />Home</span>
+              <span style={legendItemStyle}><span style={legendDotStyle('#e6edf3')} />Home</span>
               <span style={legendItemStyle}><span style={legendDotStyle('#7e6fc9')} />Away</span>
             </div>
           </div>
@@ -105,7 +105,7 @@ export default function Dashboard() {
                   cursor={{ fill: 'rgba(255,255,255,0.04)' }}
                   content={<ProbabilityTooltip />}
                 />
-                <Bar dataKey="home" name="Home" stackId="probability" fill="#59e820" radius={[6, 0, 0, 6]} />
+                <Bar dataKey="home" name="Home" stackId="probability" fill="#e6edf3" radius={[6, 0, 0, 6]} />
                 <Bar dataKey="away" name="Away" stackId="probability" fill="#7e6fc9" radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>

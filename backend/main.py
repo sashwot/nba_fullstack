@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
+from sqlalchemy.exc import OperationalError
 from core.config import get_settings
 from core.database import create_tables
 from core.auth import get_current_user
@@ -50,8 +51,16 @@ app.include_router(watchparty.router)
 @app.on_event("startup")
 async def startup():
     log.info("Starting NBA Predictor API...")
-    create_tables()
-    log.info("Database tables ready.")
+    try:
+        create_tables(retries=1 if settings.ENV == "development" else None)
+        log.info("Database tables ready.")
+    except OperationalError:
+        if settings.ENV != "development":
+            raise
+        log.warning(
+            "Database is unavailable; continuing in development mode. "
+            "Database-backed endpoints may fail until MySQL is running."
+        )
 
 @app.get("/")
 def root():

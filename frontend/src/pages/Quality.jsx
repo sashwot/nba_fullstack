@@ -33,14 +33,14 @@ export default function Quality() {
 
   const missingRows = useMemo(() => {
     if (!quality) return []
-    return Object.entries(quality.check.missing_values)
+    return Object.entries(quality.clean.missing_values_after)
       .map(([column, missing]) => ({ column, missing }))
       .sort((a, b) => b.missing - a.missing)
   }, [quality])
 
   const dtypeRows = useMemo(() => {
     if (!quality) return []
-    return Object.entries(quality.check.data_types)
+    return Object.entries(quality.clean.data_types)
       .map(([column, type]) => ({ column, type }))
   }, [quality])
 
@@ -95,7 +95,7 @@ export default function Quality() {
 
           <div style={twoColumnStyle}>
             <TableCard
-              title="Missing values"
+              title="Missing values after cleaning"
               rows={missingRows}
               columns={[
                 { key: 'column', label: 'Column' },
@@ -103,7 +103,7 @@ export default function Quality() {
               ]}
             />
             <TableCard
-              title="Data types"
+              title="Clean data types"
               rows={dtypeRows}
               columns={[
                 { key: 'column', label: 'Column' },
@@ -113,9 +113,9 @@ export default function Quality() {
           </div>
 
           <TableCard
-            title="Summary stats"
-            rows={quality.check.summary}
-            columns={buildColumns(quality.check.summary)}
+            title="Clean summary stats"
+            rows={quality.clean.summary}
+            columns={buildColumns(quality.clean.summary)}
             wide
           />
 
@@ -127,7 +127,7 @@ export default function Quality() {
               wide
             />
             <TableCard
-              title="Clean preview"
+              title={`Clean preview (${quality.clean.data?.length || 0} rows from clean_data)`}
               rows={quality.clean.preview}
               columns={buildColumns(quality.clean.preview)}
               wide
@@ -252,7 +252,7 @@ const segmentButtonStyle = active => ({
   padding: '9px 12px',
   borderRadius: 8,
   border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
-  background: active ? 'rgba(89, 232, 32, 0.12)' : 'var(--surface)',
+  background: active ? 'rgba(230, 237, 243, 0.12)' : 'var(--surface)',
   color: active ? 'var(--accent)' : 'var(--text)',
   fontWeight: 700,
   fontSize: 13,

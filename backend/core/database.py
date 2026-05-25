@@ -31,18 +31,20 @@ def get_db():
     finally:
         db.close()
 
-def create_tables():
-    for attempt in range(1, settings.DB_CONNECT_RETRIES + 1):
+def create_tables(retries=None):
+    retry_count = retries or settings.DB_CONNECT_RETRIES
+
+    for attempt in range(1, retry_count + 1):
         try:
             Base.metadata.create_all(bind=engine)
             return
         except OperationalError:
-            if attempt == settings.DB_CONNECT_RETRIES:
+            if attempt == retry_count:
                 raise
             log.warning(
                 "Database not ready; retrying in %s seconds (%s/%s)",
                 settings.DB_CONNECT_RETRY_SECONDS,
                 attempt,
-                settings.DB_CONNECT_RETRIES,
+                retry_count,
             )
             time.sleep(settings.DB_CONNECT_RETRY_SECONDS)
