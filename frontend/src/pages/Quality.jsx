@@ -7,20 +7,33 @@ const SPORT_OPTIONS = [
   { value: 'college-football', label: 'College Football' },
 ]
 
+const VIEW_OPTIONS = [
+  { value: 'clean', label: 'Cleaned' },
+  { value: 'raw', label: 'Raw' },
+]
+
 export default function Quality() {
   const [sport, setSport] = useState('nba')
   const [quality, setQuality] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const [view, setView] = useState('clean')
 
   useEffect(() => {
     let active = true
     setLoading(true)
+    setError('')
     getDataQuality(sport)
       .then(({ data }) => {
         if (active) setQuality(data)
       })
       .catch(err => {
-        if (active) toast.error(err.response?.data?.detail || 'Could not load data quality')
+        const message = err.response?.data?.detail || 'Could not load data quality'
+        if (active) {
+          setError(message)
+          toast.error(message)
+        }
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -29,23 +42,41 @@ export default function Quality() {
     return () => {
       active = false
     }
-  }, [sport])
+  }, [sport, reloadKey])
 
   const missingRows = useMemo(() => {
     if (!quality) return []
-    return Object.entries(quality.clean.missing_values_after)
+    const missingValues = view === 'clean'
+      ? quality.clean?.missing_values_after
+      : quality.check?.missing_values
+    return Object.entries(missingValues || {})
       .map(([column, missing]) => ({ column, missing }))
       .sort((a, b) => b.missing - a.missing)
-  }, [quality])
+  }, [quality, view])
 
   const dtypeRows = useMemo(() => {
     if (!quality) return []
-    return Object.entries(quality.clean.data_types)
+    const dataTypes = view === 'clean'
+      ? quality.clean?.data_types
+      : quality.check?.data_types
+    return Object.entries(dataTypes || {})
       .map(([column, type]) => ({ column, type }))
-  }, [quality])
+  }, [quality, view])
 
   const shape = quality?.check?.shape || [0, 0]
   const cleanShape = quality?.clean?.cleaned_shape || [0, 0]
+  const activeSummary = view === 'clean' ? quality?.clean?.summary : quality?.check?.summary
+  const activePreview = view === 'clean' ? quality?.clean?.preview : quality?.check?.preview
+  const activeRows = view === 'clean' ? cleanShape[0] : shape[0]
+  const activeColumns = view === 'clean' ? cleanShape[1] : shape[1]
+  const droppedCount = quality?.clean?.dropped_columns?.length || 0
+  const imputedCount = quality?.clean?.imputed_columns?.length || 0
+
+  const handleSportChange = value => {
+    setSport(value)
+    setView('clean')
+    setQuality(null)
+  }
 
   return (
     <div className="fade-up">
@@ -63,7 +94,7 @@ export default function Quality() {
             <button
               key={option.value}
               type="button"
-              onClick={() => setSport(option.value)}
+              onClick={() => handleSportChange(option.value)}
               style={segmentButtonStyle(sport === option.value)}
             >
               {option.label}
@@ -73,16 +104,47 @@ export default function Quality() {
       </div>
 
       {loading && (
-        <div style={cardStyle}>
-          <div style={{ color: 'var(--muted)', fontSize: 14 }}>Loading quality report...</div>
-        </div>
+        <LoadingState />
+      )}
+
+      {!loading && error && (
+        <ErrorState message={error} onRetry={() => setReloadKey(key => key + 1)} />
       )}
 
       {!loading && quality && (
         <>
+          <div style={insightBandStyle}>
+            <div>
+              <div style={sectionHeaderStyle}>Active dataset</div>
+              <div style={{ color: 'var(--text)', fontSize: 15, fontWeight: 700 }}>{quality.label}</div>
+              <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 3 }}>{quality.data_path}</div>
+            </div>
+            <div style={compactStatsStyle}>
+              <span>{droppedCount} dropped</span>
+              <span>{imputedCount} imputed</span>
+              <span>{cleanShape[0]} clean rows</span>
+            </div>
+          </div>
+
+          <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
+            <div style={sectionHeaderStyle}>View</div>
+            <div style={segmentedStyle}>
+              {VIEW_OPTIONS.map(option => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setView(option.value)}
+                  style={segmentButtonStyle(view === option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div style={metricsGridStyle}>
-            <MetricCard label="Rows" value={shape[0]} color="var(--accent)" />
-            <MetricCard label="Columns" value={shape[1]} color="var(--success)" />
+            <MetricCard label={`${view} rows`} value={activeRows} color="var(--accent)" />
+            <MetricCard label={`${view} columns`} value={activeColumns} color="var(--accent2)" />
             <MetricCard label="Clean rows" value={cleanShape[0]} color="var(--accent)" />
             <MetricCard label="Clean columns" value={cleanShape[1]} color="var(--accent2)" />
             <MetricCard label="Threshold rows" value={quality.clean.missing_value_threshold} color="var(--muted)" />
@@ -95,7 +157,7 @@ export default function Quality() {
 
           <div style={twoColumnStyle}>
             <TableCard
-              title="Missing values after cleaning"
+              title={view === 'clean' ? 'Missing values after cleaning' : 'Missing values before cleaning'}
               rows={missingRows}
               columns={[
                 { key: 'column', label: 'Column' },
@@ -103,7 +165,7 @@ export default function Quality() {
               ]}
             />
             <TableCard
-              title="Clean data types"
+              title={view === 'clean' ? 'Clean data types' : 'Raw data types'}
               rows={dtypeRows}
               columns={[
                 { key: 'column', label: 'Column' },
@@ -113,23 +175,23 @@ export default function Quality() {
           </div>
 
           <TableCard
-            title="Clean summary stats"
-            rows={quality.clean.summary}
-            columns={buildColumns(quality.clean.summary)}
+            title={view === 'clean' ? 'Clean summary stats' : 'Raw summary stats'}
+            rows={activeSummary || []}
+            columns={buildColumns(activeSummary)}
             wide
           />
 
           <div style={twoColumnStyle}>
             <TableCard
-              title="Original preview"
-              rows={quality.check.preview}
-              columns={buildColumns(quality.check.preview)}
+              title={view === 'clean' ? `Clean preview (${quality.clean.data?.length || 0} rows from clean_data)` : 'Raw preview'}
+              rows={activePreview || []}
+              columns={buildColumns(activePreview)}
               wide
             />
             <TableCard
-              title={`Clean preview (${quality.clean.data?.length || 0} rows from clean_data)`}
-              rows={quality.clean.preview}
-              columns={buildColumns(quality.clean.preview)}
+              title={view === 'clean' ? 'Raw comparison preview' : 'Clean comparison preview'}
+              rows={view === 'clean' ? quality.check.preview : quality.clean.preview}
+              columns={buildColumns(view === 'clean' ? quality.check.preview : quality.clean.preview)}
               wide
             />
           </div>
@@ -165,12 +227,40 @@ function ListCard({ title, items, emptyText }) {
   )
 }
 
+function LoadingState() {
+  return (
+    <div style={metricsGridStyle}>
+      {[0, 1, 2, 3].map(item => (
+        <div key={item} style={cardStyle}>
+          <div style={skeletonLineStyle(74)} />
+          <div style={{ ...skeletonLineStyle(46), height: 30, marginTop: 14 }} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ErrorState({ message, onRetry }) {
+  return (
+    <div style={{ ...cardStyle, borderColor: 'rgba(248, 81, 73, 0.38)' }}>
+      <div style={{ ...sectionHeaderStyle, color: 'var(--danger)' }}>Could not load quality report</div>
+      <div style={{ color: 'var(--text2)', fontSize: 14, marginBottom: 16 }}>{message}</div>
+      <button type="button" onClick={onRetry} style={primaryButtonStyle}>
+        Retry
+      </button>
+    </div>
+  )
+}
+
 function TableCard({ title, rows, columns, wide = false }) {
   const visibleRows = rows.slice(0, 12)
 
   return (
     <div style={{ ...cardStyle, marginTop: '1.5rem', overflowX: 'auto' }}>
       <div style={sectionHeaderStyle}>{title}</div>
+      {!rows.length ? (
+        <div style={{ color: 'var(--muted)', fontSize: 13 }}>No rows to show</div>
+      ) : (
       <table style={{ width: '100%', minWidth: wide ? 720 : 360, borderCollapse: 'collapse' }}>
         <thead>
           <tr>
@@ -189,6 +279,7 @@ function TableCard({ title, rows, columns, wide = false }) {
           ))}
         </tbody>
       </table>
+      )}
       {rows.length > visibleRows.length && (
         <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 10 }}>
           Showing {visibleRows.length} of {rows.length} rows
@@ -227,6 +318,31 @@ const cardStyle = {
   padding: '1.25rem',
 }
 
+const insightBandStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 16,
+  background: 'linear-gradient(180deg, rgba(230, 237, 243, 0.07), rgba(230, 237, 243, 0.03))',
+  border: '1px solid var(--border)',
+  borderRadius: 8,
+  padding: '1.25rem',
+  marginBottom: '1.5rem',
+  flexWrap: 'wrap',
+}
+
+const compactStatsStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  color: 'var(--text2)',
+  fontSize: 12,
+  fontWeight: 700,
+  textTransform: 'uppercase',
+  letterSpacing: 1,
+  flexWrap: 'wrap',
+}
+
 const labelStyle = {
   fontSize: 12,
   color: 'var(--muted)',
@@ -245,6 +361,7 @@ const segmentedStyle = {
   display: 'grid',
   gridTemplateColumns: 'repeat(2, minmax(0, 180px))',
   gap: 8,
+  maxWidth: 380,
 }
 
 const segmentButtonStyle = active => ({
@@ -257,6 +374,17 @@ const segmentButtonStyle = active => ({
   fontWeight: 700,
   fontSize: 13,
 })
+
+const primaryButtonStyle = {
+  minHeight: 40,
+  padding: '9px 14px',
+  borderRadius: 8,
+  border: '1px solid var(--accent)',
+  background: 'var(--accent)',
+  color: '#0a0c10',
+  fontWeight: 800,
+  fontSize: 13,
+}
 
 const metricsGridStyle = {
   display: 'grid',
@@ -305,3 +433,12 @@ const tdStyle = {
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
 }
+
+const skeletonLineStyle = width => ({
+  width,
+  maxWidth: '100%',
+  height: 12,
+  borderRadius: 999,
+  background: 'linear-gradient(90deg, rgba(230,237,243,0.08), rgba(230,237,243,0.18), rgba(230,237,243,0.08))',
+  animation: 'pulse 1.1s ease-in-out infinite',
+})

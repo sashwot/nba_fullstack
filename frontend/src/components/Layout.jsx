@@ -22,15 +22,9 @@ export default function Layout() {
   }
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
+    <div className="app-shell">
       {/* Sidebar */}
-      <aside style={{
-        width: 220, background: 'var(--surface)',
-        borderRight: '1px solid var(--border)',
-        display: 'flex', flexDirection: 'column',
-        padding: '2rem 0', position: 'fixed',
-        top: 0, left: 0, height: '100vh', zIndex: 10
-      }}>
+      <aside className="app-sidebar">
         {/* Logo */}
         <div style={{ padding: '0 1.5rem 2rem', borderBottom: '1px solid var(--border)' }}>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 28, color: 'var(--accent)', letterSpacing: 2 }}>
@@ -48,7 +42,7 @@ export default function Layout() {
               display: 'flex', alignItems: 'center', gap: 12,
               padding: '10px 1.5rem', fontSize: 14, fontWeight: 500,
               color: isActive ? 'var(--accent)' : 'var(--muted)',
-              background: isActive ? 'rgba(232,160,32,0.08)' : 'transparent',
+              background: isActive ? 'rgba(230, 237, 243, 0.09)' : 'transparent',
               borderLeft: isActive ? '2px solid var(--accent)' : '2px solid transparent',
               transition: 'all 0.15s',
             })}>
@@ -78,7 +72,7 @@ export default function Layout() {
       </aside>
 
       {/* Main */}
-      <main style={{ flex: 1, marginLeft: 220, padding: '2.5rem', minHeight: '100vh' }}>
+      <main className="app-main">
         <Outlet />
       </main>
     </div>
