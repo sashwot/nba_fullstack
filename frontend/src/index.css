@@ -102,8 +102,44 @@ button:disabled {
     border-bottom: 1px solid var(--border);
   }
 
+  .app-logo {
+    padding: 0 1rem 0.85rem !important;
+  }
+
+  .app-nav {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 0.75rem 1rem !important;
+    scrollbar-width: none;
+  }
+
+  .app-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .app-nav-link {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 8px 12px !important;
+    border-left: 0 !important;
+    border-bottom: 2px solid transparent;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+
+  .app-user {
+    display: none;
+  }
+
   .app-main {
     margin-left: 0;
     padding: 1.25rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .app-main {
+    padding: 1rem;
   }
 }

@@ -199,7 +199,7 @@ export default function Predict() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, marginBottom: 24 }}>
+      <div style={teamPickerGridStyle}>
         {/* Home team */}
         <div style={cardStyle}>
           <div style={sectionLabel}>Home team</div>
@@ -238,10 +238,10 @@ export default function Predict() {
       </div>
 
       {/* Context */}
-      <div style={{ ...cardStyle, marginBottom: 24, display: 'flex', gap: 32, alignItems: 'center' }}>
+      <div style={{ ...cardStyle, marginBottom: 24, display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
         <div>
           <div style={sectionLabel}>Model</div>
-          <select value={modelType} onChange={e => { setModelType(e.target.value); setResult(null) }} style={{ ...selectStyle, width: 190 }}>
+          <select value={modelType} onChange={e => { setModelType(e.target.value); setResult(null) }} style={{ ...selectStyle, width: 'min(100%, 220px)' }}>
             <option value="xgboost">XGBoost</option>
             <option value="combined">Combined RF + XGB + NN</option>
           </select>
@@ -250,13 +250,13 @@ export default function Predict() {
           <>
             <div>
               <div style={sectionLabel}>Rest days (home)</div>
-              <select value={restDays} onChange={e => setRestDays(Number(e.target.value))} style={{ ...selectStyle, width: 140 }}>
+              <select value={restDays} onChange={e => setRestDays(Number(e.target.value))} style={{ ...selectStyle, width: 'min(100%, 160px)' }}>
                 {[0,1,2,3,4,5].map(d => <option key={d} value={d}>{d} day{d !== 1 ? 's' : ''}</option>)}
               </select>
             </div>
             <div>
               <div style={sectionLabel}>Back-to-back?</div>
-              <select value={b2b} onChange={e => setB2b(Number(e.target.value))} style={{ ...selectStyle, width: 140 }}>
+              <select value={b2b} onChange={e => setB2b(Number(e.target.value))} style={{ ...selectStyle, width: 'min(100%, 160px)' }}>
                 <option value={0}>No</option>
                 <option value={1}>Yes</option>
               </select>
@@ -320,7 +320,7 @@ export default function Predict() {
       {/* Result */}
       {result && (
         <div className="fade-up" style={{ ...cardStyle, borderColor: 'var(--accent)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: '1.5rem' }}>
             <div>
               <div style={{ fontFamily: 'var(--font-display)', fontSize: 32, letterSpacing: 1, color: 'var(--accent)' }}>
                 {result.predicted_winner.toUpperCase()} WIN
@@ -532,7 +532,7 @@ const selectStyle = {
 }
 const sportChoiceGridStyle = {
   display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
   gap: 12,
   maxWidth: 560,
 }
@@ -544,7 +544,7 @@ const sportChoiceButtonStyle = active => ({
   padding: '14px 16px',
   border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
   borderRadius: 8,
-  background: active ? 'rgba(232, 160, 32, 0.14)' : 'var(--surface)',
+  background: active ? 'rgba(230, 237, 243, 0.12)' : 'var(--surface)',
   color: active ? 'var(--accent)' : 'var(--text)',
   cursor: 'pointer',
   textAlign: 'left',
@@ -579,6 +579,8 @@ const primaryButtonStyle = {
   border: 'none',
   borderRadius: 8,
   letterSpacing: 1,
+  flex: '1 1 220px',
+  minHeight: 48,
 }
 const secondaryButtonStyle = {
   padding: '14px 28px',
@@ -589,6 +591,14 @@ const secondaryButtonStyle = {
   border: '1px solid var(--accent)',
   borderRadius: 8,
   letterSpacing: 1,
+  flex: '1 1 180px',
+  minHeight: 48,
+}
+const teamPickerGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
+  gap: 16,
+  marginBottom: 24,
 }
 const teamStatsCardStyle = {
   background: 'var(--surface)',

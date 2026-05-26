@@ -26,7 +26,7 @@ export default function Layout() {
       {/* Sidebar */}
       <aside className="app-sidebar">
         {/* Logo */}
-        <div style={{ padding: '0 1.5rem 2rem', borderBottom: '1px solid var(--border)' }}>
+        <div className="app-logo" style={{ padding: '0 1.5rem 2rem', borderBottom: '1px solid var(--border)' }}>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 28, color: 'var(--accent)', letterSpacing: 2 }}>
             SPORTS
           </div>
@@ -36,9 +36,9 @@ export default function Layout() {
         </div>
 
         {/* Nav */}
-        <nav style={{ flex: 1, padding: '1.5rem 0' }}>
+        <nav className="app-nav" style={{ flex: 1, padding: '1.5rem 0' }}>
           {NAV.map(({ to, icon, label }) => (
-            <NavLink key={to} to={to} end={to === '/'} style={({ isActive }) => ({
+            <NavLink key={to} to={to} end={to === '/'} className="app-nav-link" style={({ isActive }) => ({
               display: 'flex', alignItems: 'center', gap: 12,
               padding: '10px 1.5rem', fontSize: 14, fontWeight: 500,
               color: isActive ? 'var(--accent)' : 'var(--muted)',
@@ -53,7 +53,7 @@ export default function Layout() {
         </nav>
 
         {/* User */}
-        <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid var(--border)' }}>
+        <div className="app-user" style={{ padding: '1rem 1.5rem', borderTop: '1px solid var(--border)' }}>
           <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 4 }}>Signed in as</div>
           <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 12, overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {user?.username}

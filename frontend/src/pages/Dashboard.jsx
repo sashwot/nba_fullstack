@@ -41,7 +41,7 @@ export default function Dashboard() {
       </div>
 
       {/* Stat cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: '2rem' }}>
+      <div style={statsGridStyle}>
         {[
           { label: 'Total Predictions', value: stats?.total ?? '—', color: 'var(--accent)' },
           { label: 'Home Win Rate',     value: stats ? `${stats.home_win_rate}%` : '—', color: 'var(--success)' },
@@ -184,9 +184,16 @@ function ProbabilityTooltip({ active, payload }) {
 
 const dashboardGridStyle = {
   display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1fr) 300px',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
   gap: 16,
   alignItems: 'start',
+}
+
+const statsGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+  gap: 16,
+  marginBottom: '2rem',
 }
 
 const chartCardStyle = {
