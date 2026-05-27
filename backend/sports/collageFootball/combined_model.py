@@ -194,6 +194,12 @@ def parse_args():
     parser.add_argument("--refresh-data", action="store_true")
     parser.add_argument("--seasons", nargs="+", type=int, default=DEFAULT_YEARS)
     parser.add_argument(
+        "--source",
+        choices=["cfbd", "ncaa"],
+        default="cfbd",
+        help="Use CollegeFootballData with an API key or the public NCAA scoreboard API.",
+    )
+    parser.add_argument(
         "--all-divisions",
         action="store_true",
         help="Train on every classification instead of the default FBS-only dataset.",
@@ -207,6 +213,7 @@ def main():
         refresh_data=args.refresh_data,
         years=args.seasons,
         fbs_only=not args.all_divisions,
+        source=args.source,
     )
     X, y, feature_cols = prepare_dataset(df)
     X_train, X_test, y_train, y_test = split_time_holdout(X, y)

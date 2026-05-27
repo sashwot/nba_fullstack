@@ -18,6 +18,7 @@ DATA_DIR = BACKEND_DIR / "data"
 DATA_PATH = DATA_DIR / "college_football_games.csv"
 MODEL_DIR = BACKEND_DIR / "college_football_model"
 MODEL_DIR.mkdir(exist_ok=True)
+NCAA_API_BASE_URL = "https://ncaa-api.henrygd.me"
 
 XGBOOST_MODEL_PATH = MODEL_DIR / "xgb_model.pkl"
 XGBOOST_SCHEMA_PATH = MODEL_DIR / "schema.json"
@@ -73,7 +74,98 @@ def _as_bool(value) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "y"}
 
 
-def fetch_games(years=None, api_key=None, sleep_seconds=1) -> pd.DataFrame:
+def _conference_name(team):
+    conferences = team.get("conferences") or []
+    if not conferences:
+        return None
+    return conferences[0].get("conferenceName")
+
+
+def _team_name(team):
+    names = team.get("names") or {}
+    return names.get("short") or names.get("full") or names.get("seo")
+
+
+def _score(value):
+    return pd.to_numeric(value, errors="coerce")
+
+
+def _ncaa_game_to_training_row(game_payload, season, week):
+    game = game_payload.get("game", game_payload)
+    if str(game.get("gameState", "")).lower() not in {"final", "game over"}:
+        return None
+
+    home = game.get("home") or {}
+    away = game.get("away") or {}
+    home_points = _score(home.get("score"))
+    away_points = _score(away.get("score"))
+    if pd.isna(home_points) or pd.isna(away_points):
+        return None
+
+    return {
+        "id": game.get("gameID"),
+        "season": season,
+        "week": week,
+        "seasonType": "regular",
+        "startDate": game.get("startDate"),
+        "startTimeTBD": False,
+        "completed": True,
+        "neutralSite": False,
+        "conferenceGame": _conference_name(home) == _conference_name(away),
+        "attendance": None,
+        "venueId": None,
+        "venue": None,
+        "homeId": None,
+        "homeTeam": _team_name(home),
+        "homeClassification": "fbs",
+        "homeConference": _conference_name(home),
+        "homePoints": home_points,
+        "homeLineScores": None,
+        "homePostgameWinProbability": None,
+        "homePregameElo": None,
+        "homePostgameElo": None,
+        "awayId": None,
+        "awayTeam": _team_name(away),
+        "awayClassification": "fbs",
+        "awayConference": _conference_name(away),
+        "awayPoints": away_points,
+        "awayLineScores": None,
+        "awayPostgameWinProbability": None,
+        "awayPregameElo": None,
+        "awayPostgameElo": None,
+        "excitementIndex": None,
+        "highlights": None,
+        "notes": game.get("title"),
+    }
+
+
+def _ncaa_week_path(week) -> str:
+    return f"{week:02d}" if isinstance(week, int) else str(week)
+
+
+def fetch_games_from_ncaa_api(years=None, weeks=None, sleep_seconds=0.25) -> pd.DataFrame:
+    weeks = weeks or [*range(1, 17), "P"]
+    rows = []
+    for year in years or DEFAULT_YEARS:
+        for week in weeks:
+            response = requests.get(
+                f"{NCAA_API_BASE_URL}/scoreboard/football/fbs/{year}/{_ncaa_week_path(week)}/all-conf",
+                timeout=30,
+            )
+            response.raise_for_status()
+            for game in response.json().get("games", []):
+                row = _ncaa_game_to_training_row(game, year, week)
+                if row:
+                    rows.append(row)
+            time.sleep(sleep_seconds)
+
+    return pd.DataFrame(rows)
+
+
+def fetch_games(years=None, api_key=None, sleep_seconds=1, source="cfbd") -> pd.DataFrame:
+    if source == "ncaa":
+        return fetch_games_from_ncaa_api(years=years, sleep_seconds=sleep_seconds)
+
     api_key = api_key or os.getenv("COLLEGE_FOOTBALL_DATA_API_KEY")
     if not api_key:
         raise ValueError("Set COLLEGE_FOOTBALL_DATA_API_KEY before refreshing college football data.")
@@ -116,9 +208,9 @@ def clean_college_football_games(df: pd.DataFrame, fbs_only=True) -> pd.DataFram
 normalize_games = clean_college_football_games
 
 
-def load_data(refresh_data=False, years=None, fbs_only=True) -> pd.DataFrame:
+def load_data(refresh_data=False, years=None, fbs_only=True, source="cfbd") -> pd.DataFrame:
     if refresh_data:
-        df = fetch_games(years=years)
+        df = fetch_games(years=years, source=source)
         DATA_DIR.mkdir(exist_ok=True)
         df.to_csv(DATA_PATH, index=False)
         with open(DATA_DIR / "college_football_games.json", "w") as file:
@@ -458,6 +550,12 @@ def parse_args():
     parser.add_argument("--refresh-data", action="store_true")
     parser.add_argument("--years", nargs="+", type=int, default=DEFAULT_YEARS)
     parser.add_argument(
+        "--source",
+        choices=["cfbd", "ncaa"],
+        default="cfbd",
+        help="Use CollegeFootballData with an API key or the public NCAA scoreboard API.",
+    )
+    parser.add_argument(
         "--all-divisions",
         action="store_true",
         help="Train on every classification instead of the default FBS-only dataset.",
@@ -471,6 +569,7 @@ def main():
         refresh_data=args.refresh_data,
         years=args.years,
         fbs_only=not args.all_divisions,
+        source=args.source,
     )
     X, y, feature_cols = prepare_dataset(df)
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, shuffle=False)
