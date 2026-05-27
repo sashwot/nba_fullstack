@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -12,8 +13,18 @@ from sklearn.metrics import accuracy_score, log_loss, roc_auc_score
 from sklearn.model_selection import train_test_split
 from xgboost import XGBClassifier
 
-
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.append(str(BACKEND_DIR))
+
+from data_quality.collage_football_quality import (
+    CLEAN_DATA_PATH,
+    clean_dataframe as clean_college_football_dataframe,
+    load_cleaned_data as load_cleaned_college_football_data,
+    save_cleaned_data as save_cleaned_college_football_data,
+)
+
+
 DATA_DIR = BACKEND_DIR / "data"
 DATA_PATH = DATA_DIR / "college_football_games.csv"
 MODEL_DIR = BACKEND_DIR / "college_football_model"
@@ -52,13 +63,22 @@ FEATURE_COLS = [
     "home_elo",
     "away_elo",
     "elo_diff",
+    "home_pregame_elo_missing",
+    "away_pregame_elo_missing",
     "pregame_spread",
+    "home_spread_missing",
+    "attendance",
+    "attendance_missing",
     "home_offensive_efficiency",
     "away_offensive_efficiency",
     "offensive_efficiency_diff",
+    "home_offensive_efficiency_missing",
+    "away_offensive_efficiency_missing",
     "home_defensive_efficiency",
     "away_defensive_efficiency",
     "defensive_efficiency_diff",
+    "home_defensive_efficiency_missing",
+    "away_defensive_efficiency_missing",
     "same_conference",
     "same_classification",
     "neutral_site",
@@ -186,23 +206,13 @@ def fetch_games(years=None, api_key=None, sleep_seconds=1, source="cfbd") -> pd.
 
 
 def clean_college_football_games(df: pd.DataFrame, fbs_only=True) -> pd.DataFrame:
-    df = df.copy()
-    df = df[df["completed"].map(_as_bool)]
-    df = df.dropna(subset=["homeTeam", "awayTeam", "homePoints", "awayPoints"])
-    df["startDate"] = pd.to_datetime(df["startDate"], errors="coerce", utc=True)
-    df = df.dropna(subset=["startDate"]).sort_values("startDate").reset_index(drop=True)
-    df["homePoints"] = pd.to_numeric(df["homePoints"], errors="coerce")
-    df["awayPoints"] = pd.to_numeric(df["awayPoints"], errors="coerce")
-    df["homePregameElo"] = pd.to_numeric(df.get("homePregameElo"), errors="coerce")
-    df["awayPregameElo"] = pd.to_numeric(df.get("awayPregameElo"), errors="coerce")
-    df["neutralSite"] = df["neutralSite"].map(_as_bool)
-    df["conferenceGame"] = df["conferenceGame"].map(_as_bool)
+    df, _ = clean_college_football_dataframe(df)
     if fbs_only:
         df = df[
             (df["homeClassification"].str.lower() == FBS_CLASSIFICATION)
             & (df["awayClassification"].str.lower() == FBS_CLASSIFICATION)
         ]
-    return df.dropna(subset=["homePoints", "awayPoints"])
+    return df.sort_values("startDate").reset_index(drop=True)
 
 
 normalize_games = clean_college_football_games
@@ -215,14 +225,21 @@ def load_data(refresh_data=False, years=None, fbs_only=True, source="cfbd") -> p
         df.to_csv(DATA_PATH, index=False)
         with open(DATA_DIR / "college_football_games.json", "w") as file:
             json.dump(df.to_dict(orient="records"), file, indent=2, default=str)
-        return clean_college_football_games(df, fbs_only=fbs_only)
+        cleaned_df = clean_college_football_games(df, fbs_only=fbs_only)
+        save_cleaned_college_football_data(cleaned_df)
+        return cleaned_df
+
+    if CLEAN_DATA_PATH.exists():
+        return clean_college_football_games(load_cleaned_college_football_data(), fbs_only=fbs_only)
 
     if not DATA_PATH.exists():
         raise FileNotFoundError(
             f"College football data not found at {DATA_PATH}. "
             "Run with --refresh-data after setting COLLEGE_FOOTBALL_DATA_API_KEY."
         )
-    return clean_college_football_games(pd.read_csv(DATA_PATH), fbs_only=fbs_only)
+    cleaned_df = clean_college_football_games(pd.read_csv(DATA_PATH), fbs_only=fbs_only)
+    save_cleaned_college_football_data(cleaned_df)
+    return cleaned_df
 
 
 def _team_games(df: pd.DataFrame, team: str) -> pd.DataFrame:
@@ -272,6 +289,27 @@ def _team_summary_maps(df: pd.DataFrame) -> dict[str, dict[str, float]]:
             "classification": _latest_team_value(df, team, "homeClassification", "awayClassification"),
             "offensive_efficiency": _latest_team_numeric_value(df, team, *OPTIONAL_TEAM_STATS["offensive_efficiency"]),
             "defensive_efficiency": _latest_team_numeric_value(df, team, *OPTIONAL_TEAM_STATS["defensive_efficiency"]),
+            "pregame_elo_missing": _latest_team_numeric_value(
+                df,
+                team,
+                ("home_pregame_elo_missing",),
+                ("away_pregame_elo_missing",),
+                default=1.0,
+            ),
+            "offensive_efficiency_missing": _latest_team_numeric_value(
+                df,
+                team,
+                ("home_offensive_efficiency_missing",),
+                ("away_offensive_efficiency_missing",),
+                default=1.0,
+            ),
+            "defensive_efficiency_missing": _latest_team_numeric_value(
+                df,
+                team,
+                ("home_defensive_efficiency_missing",),
+                ("away_defensive_efficiency_missing",),
+                default=1.0,
+            ),
         }
         for team in teams
     }
@@ -321,6 +359,18 @@ def _latest_home_spread(games: pd.DataFrame) -> float:
     return _row_first_numeric(games.iloc[-1], SPREAD_COLUMNS, default=0.0)
 
 
+def _latest_home_attendance(games: pd.DataFrame) -> float:
+    if games.empty:
+        return 0.0
+    return _row_first_numeric(games.iloc[-1], ("attendance",), default=0.0)
+
+
+def _latest_home_missing_flag(games: pd.DataFrame, flag_column: str) -> int:
+    if games.empty or flag_column not in games.columns:
+        return 1
+    return int(_row_first_numeric(games.iloc[-1], (flag_column,), default=1.0))
+
+
 def _same_latest_value(df: pd.DataFrame, home_team: str, away_team: str, home_column: str, away_column: str) -> int:
     home_value = _latest_team_value(df, home_team, home_column, away_column)
     away_value = _latest_team_value(df, away_team, home_column, away_column)
@@ -343,6 +393,9 @@ def _update_team_summary(summaries: dict, row) -> None:
                 "classification": None,
                 "offensive_efficiency": 0.0,
                 "defensive_efficiency": 0.0,
+                "pregame_elo_missing": 1.0,
+                "offensive_efficiency_missing": 1.0,
+                "defensive_efficiency_missing": 1.0,
             },
         )
         summary["games"] += 1
@@ -354,6 +407,22 @@ def _update_team_summary(summaries: dict, row) -> None:
         for stat_name, (home_columns, away_columns) in OPTIONAL_TEAM_STATS.items():
             columns = home_columns if team == row["homeTeam"] else away_columns
             summary[stat_name] = _row_first_numeric(row, columns, default=summary.get(stat_name, 0.0))
+            flag_column = (
+                f"home_{stat_name}_missing"
+                if team == row["homeTeam"]
+                else f"away_{stat_name}_missing"
+            )
+            summary[f"{stat_name}_missing"] = _row_first_numeric(
+                row,
+                (flag_column,),
+                default=summary.get(f"{stat_name}_missing", 1.0),
+            )
+        elo_flag_column = "home_pregame_elo_missing" if team == row["homeTeam"] else "away_pregame_elo_missing"
+        summary["pregame_elo_missing"] = _row_first_numeric(
+            row,
+            (elo_flag_column,),
+            default=summary.get("pregame_elo_missing", 1.0),
+        )
 
 
 def transform_college_football_features(
@@ -390,10 +459,16 @@ def transform_college_football_features(
     away_summary = team_summaries.get(away_team, {})
     home_elo = home_summary.get("elo", 1500.0)
     away_elo = away_summary.get("elo", 1500.0)
+    home_pregame_elo_missing = home_summary.get("pregame_elo_missing", 1.0)
+    away_pregame_elo_missing = away_summary.get("pregame_elo_missing", 1.0)
     home_offensive_efficiency = home_summary.get("offensive_efficiency", 0.0)
     away_offensive_efficiency = away_summary.get("offensive_efficiency", 0.0)
+    home_offensive_efficiency_missing = home_summary.get("offensive_efficiency_missing", 1.0)
+    away_offensive_efficiency_missing = away_summary.get("offensive_efficiency_missing", 1.0)
     home_defensive_efficiency = home_summary.get("defensive_efficiency", 0.0)
     away_defensive_efficiency = away_summary.get("defensive_efficiency", 0.0)
+    home_defensive_efficiency_missing = home_summary.get("defensive_efficiency_missing", 1.0)
+    away_defensive_efficiency_missing = away_summary.get("defensive_efficiency_missing", 1.0)
 
     features = {
         "home_points_last5": home_points_last5,
@@ -410,13 +485,22 @@ def transform_college_football_features(
         "home_elo": home_elo,
         "away_elo": away_elo,
         "elo_diff": home_elo - away_elo,
+        "home_pregame_elo_missing": int(home_pregame_elo_missing),
+        "away_pregame_elo_missing": int(away_pregame_elo_missing),
         "pregame_spread": _latest_home_spread(home_games),
+        "home_spread_missing": _latest_home_missing_flag(home_games, "home_spread_missing"),
+        "attendance": _latest_home_attendance(home_games),
+        "attendance_missing": _latest_home_missing_flag(home_games, "attendance_missing"),
         "home_offensive_efficiency": home_offensive_efficiency,
         "away_offensive_efficiency": away_offensive_efficiency,
         "offensive_efficiency_diff": home_offensive_efficiency - away_offensive_efficiency,
+        "home_offensive_efficiency_missing": int(home_offensive_efficiency_missing),
+        "away_offensive_efficiency_missing": int(away_offensive_efficiency_missing),
         "home_defensive_efficiency": home_defensive_efficiency,
         "away_defensive_efficiency": away_defensive_efficiency,
         "defensive_efficiency_diff": home_defensive_efficiency - away_defensive_efficiency,
+        "home_defensive_efficiency_missing": int(home_defensive_efficiency_missing),
+        "away_defensive_efficiency_missing": int(away_defensive_efficiency_missing),
         "same_conference": int(bool(home_summary.get("conference") and away_summary.get("conference") and home_summary["conference"] == away_summary["conference"])),
         "same_classification": int(bool(home_summary.get("classification") and away_summary.get("classification") and home_summary["classification"] == away_summary["classification"])),
         "neutral_site": int(neutral_site),

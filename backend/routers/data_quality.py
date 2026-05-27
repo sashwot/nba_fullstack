@@ -5,11 +5,13 @@ from numbers import Real
 import pandas as pd
 
 from data_quality.collage_football_quality import (
+    CLEAN_DATA_PATH as COLLEGE_FOOTBALL_CLEAN_DATA_PATH,
     DATA_PATH as COLLEGE_FOOTBALL_DATA_PATH,
     clean_data as clean_college_football_data,
     data_check as check_college_football_data,
 )
 from data_quality.nba_data_quality import (
+    CLEAN_DATA_PATH as NBA_CLEAN_DATA_PATH,
     DATA_PATH as NBA_DATA_PATH,
     clean_data as clean_nba_data,
     data_check as check_nba_data,
@@ -22,12 +24,14 @@ SPORT_CONFIG = {
     "nba": {
         "label": "NBA",
         "data_path": NBA_DATA_PATH,
+        "clean_data_path": NBA_CLEAN_DATA_PATH,
         "check": check_nba_data,
         "clean": clean_nba_data,
     },
     "college-football": {
         "label": "College Football",
         "data_path": COLLEGE_FOOTBALL_DATA_PATH,
+        "clean_data_path": COLLEGE_FOOTBALL_CLEAN_DATA_PATH,
         "check": check_college_football_data,
         "clean": clean_college_football_data,
     },
@@ -91,6 +95,7 @@ def get_data_quality(sport: str):
         "sport": sport_key,
         "label": config["label"],
         "data_path": str(config["data_path"]),
+        "clean_data_path": str(config["clean_data_path"]),
         "check": {
             "shape": list(checked_df.shape),
             "data_types": {column: str(dtype) for column, dtype in checked_df.dtypes.items()},

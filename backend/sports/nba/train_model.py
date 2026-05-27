@@ -4,6 +4,7 @@ import joblib
 import argparse
 import time
 from pathlib import Path
+import sys
 import requests
 from requests import RequestException
 
@@ -12,8 +13,18 @@ from sklearn.metrics import accuracy_score, roc_auc_score, log_loss, RocCurveDis
 from sklearn.base import clone
 from xgboost import XGBClassifier
 
-
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.append(str(BACKEND_DIR))
+
+from data_quality.nba_data_quality import (
+    CLEAN_DATA_PATH,
+    clean_dataframe as clean_nba_dataframe,
+    load_cleaned_data as load_cleaned_nba_data,
+    save_cleaned_data as save_cleaned_nba_data,
+)
+
+
 MODEL_DIR = BACKEND_DIR / "nba_model"
 MODEL_DIR.mkdir(exist_ok=True)
 
@@ -396,7 +407,12 @@ def load_data(
         df = fetch_games_from_nba_api(seasons=seasons, max_games=max_games)
         if include_today:
             df = add_todays_completed_games(df)
-        return clean_nba_games(df)
+        cleaned_df, _ = clean_nba_dataframe(df)
+        save_cleaned_nba_data(cleaned_df)
+        return cleaned_df
+
+    if not include_today and CLEAN_DATA_PATH.exists():
+        return load_cleaned_nba_data()
 
     df = pd.read_csv(DATA_PATH)
 
@@ -408,9 +424,13 @@ def load_data(
 
     if include_today:
         df = add_todays_completed_games(df)
-        df = clean_nba_games(df)
+        df, _ = clean_nba_dataframe(df)
+        save_cleaned_nba_data(df)
+        return df
 
-    return df
+    cleaned_df, _ = clean_nba_dataframe(df)
+    save_cleaned_nba_data(cleaned_df)
+    return cleaned_df
 
 
 # =====================================================
