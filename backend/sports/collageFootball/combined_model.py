@@ -193,12 +193,21 @@ def parse_args():
     )
     parser.add_argument("--refresh-data", action="store_true")
     parser.add_argument("--seasons", nargs="+", type=int, default=DEFAULT_YEARS)
+    parser.add_argument(
+        "--all-divisions",
+        action="store_true",
+        help="Train on every classification instead of the default FBS-only dataset.",
+    )
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
-    df = load_data(refresh_data=args.refresh_data, years=args.seasons)
+    df = load_data(
+        refresh_data=args.refresh_data,
+        years=args.seasons,
+        fbs_only=not args.all_divisions,
+    )
     X, y, feature_cols = prepare_dataset(df)
     X_train, X_test, y_train, y_test = split_time_holdout(X, y)
     model = train_combined_model(X, y)

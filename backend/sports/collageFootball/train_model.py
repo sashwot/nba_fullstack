@@ -23,7 +23,19 @@ XGBOOST_MODEL_PATH = MODEL_DIR / "xgb_model.pkl"
 XGBOOST_SCHEMA_PATH = MODEL_DIR / "schema.json"
 FEATURE_COLS_PATH = MODEL_DIR / "feature_cols.pkl"
 
-DEFAULT_YEARS = [datetime.now().year - 2, datetime.now().year - 1]
+DEFAULT_YEARS = list(range(datetime.now().year - 8, datetime.now().year))
+FBS_CLASSIFICATION = "fbs"
+SPREAD_COLUMNS = ("homeSpread", "home_spread", "homePregameSpread", "spread")
+OPTIONAL_TEAM_STATS = {
+    "offensive_efficiency": (
+        ("homeOffensiveEfficiency", "home_offensive_efficiency", "homeOffensiveEpa", "home_offensive_epa"),
+        ("awayOffensiveEfficiency", "away_offensive_efficiency", "awayOffensiveEpa", "away_offensive_epa"),
+    ),
+    "defensive_efficiency": (
+        ("homeDefensiveEfficiency", "home_defensive_efficiency", "homeDefensiveEpa", "home_defensive_epa"),
+        ("awayDefensiveEfficiency", "away_defensive_efficiency", "awayDefensiveEpa", "away_defensive_epa"),
+    ),
+}
 FEATURE_COLS = [
     "home_points_last5",
     "away_points_last5",
@@ -39,6 +51,13 @@ FEATURE_COLS = [
     "home_elo",
     "away_elo",
     "elo_diff",
+    "pregame_spread",
+    "home_offensive_efficiency",
+    "away_offensive_efficiency",
+    "offensive_efficiency_diff",
+    "home_defensive_efficiency",
+    "away_defensive_efficiency",
+    "defensive_efficiency_diff",
     "same_conference",
     "same_classification",
     "neutral_site",
@@ -74,7 +93,7 @@ def fetch_games(years=None, api_key=None, sleep_seconds=1) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def clean_college_football_games(df: pd.DataFrame) -> pd.DataFrame:
+def clean_college_football_games(df: pd.DataFrame, fbs_only=True) -> pd.DataFrame:
     df = df.copy()
     df = df[df["completed"].map(_as_bool)]
     df = df.dropna(subset=["homeTeam", "awayTeam", "homePoints", "awayPoints"])
@@ -86,27 +105,32 @@ def clean_college_football_games(df: pd.DataFrame) -> pd.DataFrame:
     df["awayPregameElo"] = pd.to_numeric(df.get("awayPregameElo"), errors="coerce")
     df["neutralSite"] = df["neutralSite"].map(_as_bool)
     df["conferenceGame"] = df["conferenceGame"].map(_as_bool)
+    if fbs_only:
+        df = df[
+            (df["homeClassification"].str.lower() == FBS_CLASSIFICATION)
+            & (df["awayClassification"].str.lower() == FBS_CLASSIFICATION)
+        ]
     return df.dropna(subset=["homePoints", "awayPoints"])
 
 
 normalize_games = clean_college_football_games
 
 
-def load_data(refresh_data=False, years=None) -> pd.DataFrame:
+def load_data(refresh_data=False, years=None, fbs_only=True) -> pd.DataFrame:
     if refresh_data:
         df = fetch_games(years=years)
         DATA_DIR.mkdir(exist_ok=True)
         df.to_csv(DATA_PATH, index=False)
         with open(DATA_DIR / "college_football_games.json", "w") as file:
             json.dump(df.to_dict(orient="records"), file, indent=2, default=str)
-        return clean_college_football_games(df)
+        return clean_college_football_games(df, fbs_only=fbs_only)
 
     if not DATA_PATH.exists():
         raise FileNotFoundError(
             f"College football data not found at {DATA_PATH}. "
             "Run with --refresh-data after setting COLLEGE_FOOTBALL_DATA_API_KEY."
         )
-    return clean_college_football_games(pd.read_csv(DATA_PATH))
+    return clean_college_football_games(pd.read_csv(DATA_PATH), fbs_only=fbs_only)
 
 
 def _team_games(df: pd.DataFrame, team: str) -> pd.DataFrame:
@@ -154,6 +178,8 @@ def _team_summary_maps(df: pd.DataFrame) -> dict[str, dict[str, float]]:
             "elo": _latest_elo(df, team),
             "conference": _latest_team_value(df, team, "homeConference", "awayConference"),
             "classification": _latest_team_value(df, team, "homeClassification", "awayClassification"),
+            "offensive_efficiency": _latest_team_numeric_value(df, team, *OPTIONAL_TEAM_STATS["offensive_efficiency"]),
+            "defensive_efficiency": _latest_team_numeric_value(df, team, *OPTIONAL_TEAM_STATS["defensive_efficiency"]),
         }
         for team in teams
     }
@@ -181,6 +207,28 @@ def _latest_team_value(df: pd.DataFrame, team: str, home_column: str, away_colum
     return value if pd.notna(value) else None
 
 
+def _row_first_numeric(row, columns, default=0.0) -> float:
+    for column in columns:
+        if column in row.index and pd.notna(row[column]):
+            return float(row[column])
+    return default
+
+
+def _latest_team_numeric_value(df: pd.DataFrame, team: str, home_columns, away_columns, default=0.0) -> float:
+    games = _team_games(df, team)
+    if games.empty:
+        return default
+    latest = games.iloc[-1]
+    columns = home_columns if latest["homeTeam"] == team else away_columns
+    return _row_first_numeric(latest, columns, default=default)
+
+
+def _latest_home_spread(games: pd.DataFrame) -> float:
+    if games.empty:
+        return 0.0
+    return _row_first_numeric(games.iloc[-1], SPREAD_COLUMNS, default=0.0)
+
+
 def _same_latest_value(df: pd.DataFrame, home_team: str, away_team: str, home_column: str, away_column: str) -> int:
     home_value = _latest_team_value(df, home_team, home_column, away_column)
     away_value = _latest_team_value(df, away_team, home_column, away_column)
@@ -201,6 +249,8 @@ def _update_team_summary(summaries: dict, row) -> None:
                 "elo": 1500.0,
                 "conference": None,
                 "classification": None,
+                "offensive_efficiency": 0.0,
+                "defensive_efficiency": 0.0,
             },
         )
         summary["games"] += 1
@@ -209,6 +259,9 @@ def _update_team_summary(summaries: dict, row) -> None:
         summary["elo"] = float(row[elo_column]) if pd.notna(row[elo_column]) else 1500.0
         summary["conference"] = row[conference_column] if pd.notna(row[conference_column]) else None
         summary["classification"] = row[classification_column] if pd.notna(row[classification_column]) else None
+        for stat_name, (home_columns, away_columns) in OPTIONAL_TEAM_STATS.items():
+            columns = home_columns if team == row["homeTeam"] else away_columns
+            summary[stat_name] = _row_first_numeric(row, columns, default=summary.get(stat_name, 0.0))
 
 
 def transform_college_football_features(
@@ -245,6 +298,10 @@ def transform_college_football_features(
     away_summary = team_summaries.get(away_team, {})
     home_elo = home_summary.get("elo", 1500.0)
     away_elo = away_summary.get("elo", 1500.0)
+    home_offensive_efficiency = home_summary.get("offensive_efficiency", 0.0)
+    away_offensive_efficiency = away_summary.get("offensive_efficiency", 0.0)
+    home_defensive_efficiency = home_summary.get("defensive_efficiency", 0.0)
+    away_defensive_efficiency = away_summary.get("defensive_efficiency", 0.0)
 
     features = {
         "home_points_last5": home_points_last5,
@@ -261,6 +318,13 @@ def transform_college_football_features(
         "home_elo": home_elo,
         "away_elo": away_elo,
         "elo_diff": home_elo - away_elo,
+        "pregame_spread": _latest_home_spread(home_games),
+        "home_offensive_efficiency": home_offensive_efficiency,
+        "away_offensive_efficiency": away_offensive_efficiency,
+        "offensive_efficiency_diff": home_offensive_efficiency - away_offensive_efficiency,
+        "home_defensive_efficiency": home_defensive_efficiency,
+        "away_defensive_efficiency": away_defensive_efficiency,
+        "defensive_efficiency_diff": home_defensive_efficiency - away_defensive_efficiency,
         "same_conference": int(bool(home_summary.get("conference") and away_summary.get("conference") and home_summary["conference"] == away_summary["conference"])),
         "same_classification": int(bool(home_summary.get("classification") and away_summary.get("classification") and home_summary["classification"] == away_summary["classification"])),
         "neutral_site": int(neutral_site),
@@ -393,12 +457,21 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Train the college football XGBoost model.")
     parser.add_argument("--refresh-data", action="store_true")
     parser.add_argument("--years", nargs="+", type=int, default=DEFAULT_YEARS)
+    parser.add_argument(
+        "--all-divisions",
+        action="store_true",
+        help="Train on every classification instead of the default FBS-only dataset.",
+    )
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
-    df = load_data(refresh_data=args.refresh_data, years=args.years)
+    df = load_data(
+        refresh_data=args.refresh_data,
+        years=args.years,
+        fbs_only=not args.all_divisions,
+    )
     X, y, feature_cols = prepare_dataset(df)
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, shuffle=False)
     model = train_xgboost_model(X_train, y_train)
