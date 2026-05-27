@@ -11,7 +11,6 @@ from sklearn.model_selection import TimeSeriesSplit, RandomizedSearchCV
 from sklearn.metrics import accuracy_score, roc_auc_score, log_loss, RocCurveDisplay
 from sklearn.base import clone
 from xgboost import XGBClassifier
-import matplotlib.pyplot as plt
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -785,6 +784,8 @@ def evaluate_model(model, X, y, plot_roc=False):
     print(f"LogLoss : {loss:.4f}")
 
     if plot_roc:
+        import matplotlib.pyplot as plt
+
         RocCurveDisplay.from_estimator(model, X, y)
         plt.title("NBA XGBoost ROC Curve")
         plt.plot([0, 1], [0, 1], "k--")

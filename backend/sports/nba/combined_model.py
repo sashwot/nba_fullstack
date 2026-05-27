@@ -9,7 +9,6 @@ from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
-import matplotlib.pyplot as plt
 
 from .train_model import (
     DEFAULT_SEASONS,
@@ -104,6 +103,8 @@ def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE", plot_roc=Fal
     print(f"LogLoss : {log_loss(y, probs):.4f}")
 
     if plot_roc:
+        import matplotlib.pyplot as plt
+
         RocCurveDisplay.from_estimator(model, X, y)
         plt.title(f"{label} - ROC Curve")
         plt.plot([0, 1], [0, 1], "k--")
