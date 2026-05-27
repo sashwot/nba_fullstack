@@ -4,11 +4,12 @@ import json
 import joblib
 from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier, VotingClassifier
-from sklearn.metrics import accuracy_score, log_loss, roc_auc_score
+from sklearn.metrics import accuracy_score, log_loss, roc_auc_score, RocCurveDisplay
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
+import matplotlib.pyplot as plt
 
 from .train_model import (
     DEFAULT_SEASONS,
@@ -93,7 +94,7 @@ def train_combined_model(X, y):
     return model
 
 
-def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE"):
+def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE", plot_roc=False):
     preds = model.predict(X)
     probs = model.predict_proba(X)[:, 1]
 
@@ -101,6 +102,12 @@ def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE"):
     print(f"Accuracy: {accuracy_score(y, preds):.4f}")
     print(f"ROC-AUC : {roc_auc_score(y, probs):.4f}")
     print(f"LogLoss : {log_loss(y, probs):.4f}")
+
+    if plot_roc:
+        RocCurveDisplay.from_estimator(model, X, y)
+        plt.title(f"{label} - ROC Curve")
+        plt.plot([0, 1], [0, 1], "k--")
+        plt.show()
 
 
 def evaluate_time_holdout(model, X_train, X_test, y_train, y_test):

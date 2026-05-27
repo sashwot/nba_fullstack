@@ -8,9 +8,10 @@ import requests
 from requests import RequestException
 
 from sklearn.model_selection import TimeSeriesSplit, RandomizedSearchCV
-from sklearn.metrics import accuracy_score, roc_auc_score, log_loss
+from sklearn.metrics import accuracy_score, roc_auc_score, log_loss, RocCurveDisplay
 from sklearn.base import clone
 from xgboost import XGBClassifier
+import matplotlib.pyplot as plt
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -770,7 +771,7 @@ def train_model(X, y, full_search=False):
 # =====================================================
 
 
-def evaluate_model(model, X, y):
+def evaluate_model(model, X, y, plot_roc=False):
     preds = model.predict(X)
     probs = model.predict_proba(X)[:, 1]
 
@@ -782,6 +783,12 @@ def evaluate_model(model, X, y):
     print(f"Accuracy: {acc:.4f}")
     print(f"ROC-AUC : {auc:.4f}")
     print(f"LogLoss : {loss:.4f}")
+
+    if plot_roc:
+        RocCurveDisplay.from_estimator(model, X, y)
+        plt.title("NBA XGBoost ROC Curve")
+        plt.plot([0, 1], [0, 1], "k--")
+        plt.show()
 
 
 def evaluate_time_holdout(best_model, X_train, X_test, y_train, y_test):
