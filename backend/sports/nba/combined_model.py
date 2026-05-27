@@ -12,9 +12,14 @@ from xgboost import XGBClassifier
 
 from .train_model import (
     DEFAULT_SEASONS,
+    FEATURE_COLS,
     MODEL_DIR,
+    build_feature_dataset,
+    evaluate_baselines,
+    evaluate_season_backtests,
     load_data,
-    prepare_dataset,
+    print_metrics,
+    prediction_metrics,
     split_time_holdout,
     transform_nba_prediction_features,
 )
@@ -98,9 +103,7 @@ def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE", plot_roc=Fal
     probs = model.predict_proba(X)[:, 1]
 
     print(f"\n===== {label} =====")
-    print(f"Accuracy: {accuracy_score(y, preds):.4f}")
-    print(f"ROC-AUC : {roc_auc_score(y, probs):.4f}")
-    print(f"LogLoss : {log_loss(y, probs):.4f}")
+    print_metrics("Combined", prediction_metrics(y, preds, probs))
 
     if plot_roc:
         import matplotlib.pyplot as plt
@@ -193,7 +196,10 @@ def parse_args():
         "--seasons",
         nargs="+",
         default=DEFAULT_SEASONS,
-        help="NBA seasons to fetch, e.g. --seasons 2022-23 2023-24 2024-25.",
+        help=(
+            "NBA seasons to fetch. Defaults to the last three completed seasons, "
+            f"currently: {' '.join(DEFAULT_SEASONS)}."
+        ),
     )
     parser.add_argument(
         "--skip-today",
@@ -221,7 +227,10 @@ def main():
     )
 
     print("Engineering features...")
-    X, y, feature_cols = prepare_dataset(df)
+    feature_df = build_feature_dataset(df)
+    X = feature_df[FEATURE_COLS]
+    y = feature_df["home_win"]
+    feature_cols = FEATURE_COLS
     X_train, X_test, y_train, y_test = split_time_holdout(X, y)
 
     print("Training combined model...")
@@ -229,6 +238,8 @@ def main():
 
     print("Evaluating...")
     evaluate_time_holdout(model, X_train, X_test, y_train, y_test)
+    evaluate_baselines(X_train, X_test, y_train, y_test)
+    evaluate_season_backtests(model, feature_df)
 
     print("Saving combined model...")
     save_combined_model(model, feature_cols)

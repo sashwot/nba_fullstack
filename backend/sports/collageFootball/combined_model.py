@@ -85,7 +85,7 @@ def build_combined_model():
         ],
         voting="soft",
         weights=[1, 2, 1],
-        n_jobs=-1,
+        n_jobs=1,
     )
 
 

@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 import joblib
 import argparse
+import json
 import time
 from pathlib import Path
 import sys
@@ -9,7 +10,7 @@ import requests
 from requests import RequestException
 
 from sklearn.model_selection import TimeSeriesSplit, RandomizedSearchCV
-from sklearn.metrics import accuracy_score, roc_auc_score, log_loss, RocCurveDisplay
+from sklearn.metrics import accuracy_score, brier_score_loss, roc_auc_score, log_loss, RocCurveDisplay
 from sklearn.base import clone
 from xgboost import XGBClassifier
 
@@ -44,8 +45,18 @@ MODEL_DIR.mkdir(exist_ok=True)
 # =====================================================
 
 DATA_PATH = BACKEND_DIR / "data" / "nba_games.csv"
-DEFAULT_SEASONS = ["2025-26"]
 NBA_SCHEDULE_URL = "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json"
+
+
+def recent_completed_seasons(count=3, current_year=None):
+    current_year = current_year or pd.Timestamp.today().year
+    return [
+        f"{end_year - 1}-{str(end_year)[-2:]}"
+        for end_year in range(current_year - 1, current_year - count - 1, -1)
+    ]
+
+
+DEFAULT_SEASONS = recent_completed_seasons()
 
 REQUIRED_COLUMNS = [
     "date",
@@ -129,6 +140,12 @@ NBA_STATS_HEADERS = {
 
 def team_code(team: str) -> str:
     return TEAM_NAME_TO_CODE.get(team, team).upper()
+
+
+def nba_season_label(date_value) -> str:
+    date = pd.Timestamp(date_value)
+    end_year = date.year + 1 if date.month >= 10 else date.year
+    return f"{end_year - 1}-{str(end_year)[-2:]}"
 
 
 def clean_nba_games(df: pd.DataFrame) -> pd.DataFrame:
@@ -283,11 +300,8 @@ def fetch_games_from_nba_api(
                     break
                 except RequestException as exc:
                     if attempt == retries:
-                        print(
-                            "stats.nba.com timed out; using NBA Live box score "
-                            "fallback instead."
-                        )
-                        return fetch_games_from_live_boxscores(max_games=max_games)
+                        print(f"Skipping {season} after stats.nba.com error: {exc}")
+                        break
 
                     wait_seconds = pause_seconds * attempt
                     print(
@@ -298,6 +312,12 @@ def fetch_games_from_nba_api(
 
             if fetched:
                 time.sleep(pause_seconds)
+
+    if not frames:
+        raise ValueError(
+            "nba_api returned no historical season data. Check network access to "
+            "stats.nba.com, then rerun with --refresh-data."
+        )
 
     raw = pd.concat(frames, ignore_index=True)
     raw = raw.dropna(subset=["GAME_ID", "GAME_DATE", "MATCHUP", "PTS", "REB", "TOV"])
@@ -618,7 +638,7 @@ def calculate_latest_elo_ratings(df, k=20, initial_rating=1500):
 # =====================================================
 
 
-def transform_nba_training_data(df):
+def build_feature_dataset(df):
     original_rows = len(df)
 
     df = clean_nba_games(df)
@@ -638,9 +658,14 @@ def transform_nba_training_data(df):
             "or reduce the rolling windows."
         )
 
-    X = df[FEATURE_COLS]
-    y = df["home_win"]
+    df["season"] = df["date"].map(nba_season_label)
+    return df
 
+
+def transform_nba_training_data(df):
+    dataset = build_feature_dataset(df)
+    X = dataset[FEATURE_COLS]
+    y = dataset["home_win"]
     return X, y, FEATURE_COLS
 
 
@@ -790,18 +815,53 @@ def train_model(X, y, full_search=False):
 # =====================================================
 
 
+def calibration_summary(y, probs, n_bins=10):
+    bins = pd.DataFrame({"actual": y.to_numpy(), "prob": probs})
+    bins["bin"] = pd.cut(bins["prob"], bins=np.linspace(0, 1, n_bins + 1), include_lowest=True)
+    grouped = bins.groupby("bin", observed=False).agg(
+        count=("actual", "size"),
+        avg_prob=("prob", "mean"),
+        actual_rate=("actual", "mean"),
+    )
+    grouped = grouped[grouped["count"] > 0].reset_index(drop=True)
+    grouped["calibration_gap"] = (grouped["avg_prob"] - grouped["actual_rate"]).abs()
+    ece = float((grouped["calibration_gap"] * grouped["count"] / len(bins)).sum())
+    return grouped, ece
+
+
+def prediction_metrics(y, preds, probs):
+    metrics = {
+        "accuracy": accuracy_score(y, preds),
+        "log_loss": log_loss(y, probs),
+        "brier": brier_score_loss(y, probs),
+    }
+    metrics["roc_auc"] = roc_auc_score(y, probs) if y.nunique() > 1 else float("nan")
+    _, metrics["ece"] = calibration_summary(y, probs)
+    return metrics
+
+
+def print_metrics(label, metrics):
+    print(f"{label:<18} Accuracy: {metrics['accuracy']:.4f}  "
+          f"ROC-AUC: {metrics['roc_auc']:.4f}  "
+          f"LogLoss: {metrics['log_loss']:.4f}  "
+          f"Brier: {metrics['brier']:.4f}  "
+          f"ECE: {metrics['ece']:.4f}")
+
+
 def evaluate_model(model, X, y, plot_roc=False):
     preds = model.predict(X)
     probs = model.predict_proba(X)[:, 1]
-
-    acc = accuracy_score(y, preds)
-    auc = roc_auc_score(y, probs)
-    loss = log_loss(y, probs)
+    metrics = prediction_metrics(y, preds, probs)
 
     print("\n===== MODEL PERFORMANCE =====")
-    print(f"Accuracy: {acc:.4f}")
-    print(f"ROC-AUC : {auc:.4f}")
-    print(f"LogLoss : {loss:.4f}")
+    print_metrics("Model", metrics)
+    calibration_bins, _ = calibration_summary(y, probs)
+    print("\nCalibration bins:")
+    print(calibration_bins.to_string(index=False, formatters={
+        "avg_prob": "{:.3f}".format,
+        "actual_rate": "{:.3f}".format,
+        "calibration_gap": "{:.3f}".format,
+    }))
 
     if plot_roc:
         import matplotlib.pyplot as plt
@@ -824,6 +884,87 @@ def evaluate_time_holdout(best_model, X_train, X_test, y_train, y_test):
     return holdout_model
 
 
+def evaluate_baselines(X_train, X_test, y_train, y_test):
+    home_prob = float(y_train.mean())
+    home_probs = np.full(len(y_test), home_prob)
+    home_preds = np.ones(len(y_test), dtype=int)
+
+    elo_probs = 1 / (1 + 10 ** ((X_test["away_elo"] - X_test["home_elo"]) / 400))
+    elo_probs = np.clip(elo_probs.to_numpy(), 0.001, 0.999)
+    elo_preds = (elo_probs >= 0.5).astype(int)
+
+    print("\n===== BASELINES =====")
+    print_metrics("Always home", prediction_metrics(y_test, home_preds, home_probs))
+    print_metrics("Elo favorite", prediction_metrics(y_test, elo_preds, elo_probs))
+
+
+def evaluate_season_backtests(model_template, feature_df):
+    seasons = sorted(feature_df["season"].unique())
+    results = []
+
+    print("\n===== SEASON BACKTESTS =====")
+    for season in seasons[1:]:
+        train_df = feature_df[feature_df["season"] < season]
+        test_df = feature_df[feature_df["season"] == season]
+
+        if len(train_df) < 20 or len(test_df) < 10 or train_df["home_win"].nunique() < 2:
+            continue
+
+        model = clone(model_template)
+        X_train = train_df[FEATURE_COLS]
+        y_train = train_df["home_win"]
+        X_test = test_df[FEATURE_COLS]
+        y_test = test_df["home_win"]
+
+        model.fit(X_train, y_train)
+        model_probs = model.predict_proba(X_test)[:, 1]
+        model_preds = model.predict(X_test)
+        model_metrics = prediction_metrics(y_test, model_preds, model_probs)
+
+        home_prob = float(y_train.mean())
+        home_metrics = prediction_metrics(
+            y_test,
+            np.ones(len(y_test), dtype=int),
+            np.full(len(y_test), home_prob),
+        )
+
+        elo_probs = 1 / (1 + 10 ** ((X_test["away_elo"] - X_test["home_elo"]) / 400))
+        elo_probs = np.clip(elo_probs.to_numpy(), 0.001, 0.999)
+        elo_metrics = prediction_metrics(y_test, (elo_probs >= 0.5).astype(int), elo_probs)
+
+        print(f"\nSeason {season} | train rows: {len(train_df)} | test rows: {len(test_df)}")
+        print_metrics("Model", model_metrics)
+        print_metrics("Always home", home_metrics)
+        print_metrics("Elo favorite", elo_metrics)
+
+        results.append({
+            "season": season,
+            "rows": len(test_df),
+            **{f"model_{key}": value for key, value in model_metrics.items()},
+            **{f"home_{key}": value for key, value in home_metrics.items()},
+            **{f"elo_{key}": value for key, value in elo_metrics.items()},
+        })
+
+    if not results:
+        print("Not enough completed seasons for season backtesting.")
+        return pd.DataFrame()
+
+    summary = pd.DataFrame(results)
+    weighted = {}
+    for prefix in ("model", "home", "elo"):
+        for metric in ("accuracy", "roc_auc", "log_loss", "brier", "ece"):
+            weighted[f"{prefix}_{metric}"] = np.average(
+                summary[f"{prefix}_{metric}"],
+                weights=summary["rows"],
+            )
+
+    print("\n===== WEIGHTED BACKTEST SUMMARY =====")
+    print_metrics("Model", {key.replace("model_", ""): value for key, value in weighted.items() if key.startswith("model_")})
+    print_metrics("Always home", {key.replace("home_", ""): value for key, value in weighted.items() if key.startswith("home_")})
+    print_metrics("Elo favorite", {key.replace("elo_", ""): value for key, value in weighted.items() if key.startswith("elo_")})
+    return summary
+
+
 # =====================================================
 # SAVE MODEL
 # =====================================================
@@ -832,12 +973,24 @@ def evaluate_time_holdout(best_model, X_train, X_test, y_train, y_test):
 def save_model(model, feature_cols):
     model_path = MODEL_DIR / "xgb_model.pkl"
     features_path = MODEL_DIR / "feature_cols.pkl"
+    schema_path = MODEL_DIR / "schema.json"
+    schema = {
+        "version": "1.0.0",
+        "sport": "nba",
+        "model": "XGBClassifier",
+        "target": "home_win",
+        "feature_count": len(feature_cols),
+        "features": feature_cols,
+    }
 
     joblib.dump(model, model_path)
     joblib.dump(feature_cols, features_path)
+    with open(schema_path, "w") as file:
+        json.dump(schema, file, indent=2)
 
     print(f"\nSaved model to: {model_path}")
     print(f"Saved features to: {features_path}")
+    print(f"Saved schema to: {schema_path}")
 
 
 # =====================================================
@@ -858,7 +1011,10 @@ def parse_args():
         "--seasons",
         nargs="+",
         default=DEFAULT_SEASONS,
-        help="NBA seasons to fetch, e.g. --seasons 2022-23 2023-24 2024-25.",
+        help=(
+            "NBA seasons to fetch. Defaults to the last three completed seasons, "
+            f"currently: {' '.join(DEFAULT_SEASONS)}."
+        ),
     )
     parser.add_argument(
         "--skip-today",
@@ -891,7 +1047,10 @@ def main():
     )
 
     print("Engineering features...")
-    X, y, feature_cols = prepare_dataset(df)
+    feature_df = build_feature_dataset(df)
+    X = feature_df[FEATURE_COLS]
+    y = feature_df["home_win"]
+    feature_cols = FEATURE_COLS
     X_train, X_test, y_train, y_test = split_time_holdout(X, y)
 
     print("Training model...")
@@ -899,6 +1058,8 @@ def main():
 
     print("Evaluating...")
     evaluate_time_holdout(model, X_train, X_test, y_train, y_test)
+    evaluate_baselines(X_train, X_test, y_train, y_test)
+    evaluate_season_backtests(model, feature_df)
 
     print("Saving model...")
     save_model(model, feature_cols)
