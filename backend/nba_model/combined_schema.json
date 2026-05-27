@@ -1,10 +1,12 @@
 {
-  "version": "combined-v1",
+  "version": "stacked-v1",
   "models": [
     "RandomForestClassifier",
     "XGBClassifier",
-    "MLPClassifier"
+    "LogisticRegression"
   ],
+  "meta_model": "LogisticRegression",
+  "ensemble": "StackingClassifier",
   "target": "home_win",
   "feature_count": 12,
   "features": [

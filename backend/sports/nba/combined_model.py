@@ -3,9 +3,9 @@ import json
 
 import joblib
 from sklearn.base import clone
-from sklearn.ensemble import RandomForestClassifier, VotingClassifier
-from sklearn.metrics import accuracy_score, log_loss, roc_auc_score, RocCurveDisplay
-from sklearn.neural_network import MLPClassifier
+from sklearn.ensemble import RandomForestClassifier, StackingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import RocCurveDisplay
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
@@ -29,55 +29,61 @@ COMBINED_MODEL_PATH = MODEL_DIR / "combined_model.pkl"
 COMBINED_SCHEMA_PATH = MODEL_DIR / "combined_schema.json"
 FEATURE_COLS_PATH = MODEL_DIR / "feature_cols.pkl"
 
-def build_combined_model():
-    random_forest = RandomForestClassifier(
-        n_estimators=300,
-        max_depth=8,
-        min_samples_leaf=3,
-        class_weight="balanced",
-        random_state=42,
-        n_jobs=-1,
-    )
 
-    xgboost = XGBClassifier(
-        objective="binary:logistic",
-        eval_metric="logloss",
-        n_estimators=175,
-        learning_rate=0.04,
-        max_depth=3,
-        subsample=0.9,
-        colsample_bytree=0.9,
-        random_state=42,
-        n_jobs=-1,
-    )
-
-    neural_network = Pipeline(
-        steps=[
-            ("scaler", StandardScaler()),
-            (
-                "mlp",
-                MLPClassifier(
-                    hidden_layer_sizes=(64, 32),
-                    activation="relu",
-                    alpha=0.001,
-                    learning_rate_init=0.001,
-                    max_iter=1000,
-                    early_stopping=True,
-                    random_state=42,
+def build_base_models():
+    return {
+        "random_forest": RandomForestClassifier(
+            n_estimators=300,
+            max_depth=8,
+            min_samples_leaf=3,
+            class_weight="balanced",
+            random_state=42,
+            n_jobs=-1,
+        ),
+        "xgboost": XGBClassifier(
+            objective="binary:logistic",
+            eval_metric="logloss",
+            n_estimators=175,
+            learning_rate=0.04,
+            max_depth=3,
+            subsample=0.9,
+            colsample_bytree=0.9,
+            random_state=42,
+            n_jobs=-1,
+        ),
+        "logistic_regression": Pipeline(
+            steps=[
+                ("scaler", StandardScaler()),
+                (
+                    "logistic",
+                    LogisticRegression(
+                        class_weight="balanced",
+                        max_iter=10000,
+                        random_state=42,
+                        solver="liblinear",
+                    ),
                 ),
-            ),
-        ]
+            ]
+        ),
+    }
+
+
+def build_combined_model():
+    base_models = build_base_models()
+    final_estimator = LogisticRegression(
+        class_weight="balanced",
+        max_iter=10000,
+        random_state=42,
+        solver="liblinear",
     )
 
-    return VotingClassifier(
-        estimators=[
-            ("random_forest", random_forest),
-            ("xgboost", xgboost),
-            ("neural_network", neural_network),
-        ],
-        voting="soft",
-        weights=[1, 2, 1],
-        n_jobs=-1,
+    return StackingClassifier(
+        estimators=list(base_models.items()),
+        final_estimator=final_estimator,
+        stack_method="predict_proba",
+        passthrough=True,
+        cv=5,
+        n_jobs=1,
     )
 
 
@@ -121,10 +127,22 @@ def evaluate_time_holdout(model, X_train, X_test, y_train, y_test):
     return holdout_model
 
 
+def evaluate_base_models(X_train, X_test, y_train, y_test):
+    print("\n===== BASE MODEL PERFORMANCE =====")
+    for label, estimator in build_base_models().items():
+        model = clone(estimator)
+        model.fit(X_train, y_train)
+        preds = model.predict(X_test)
+        probs = model.predict_proba(X_test)[:, 1]
+        print_metrics(label, prediction_metrics(y_test, preds, probs))
+
+
 def save_combined_model(model, feature_cols):
     schema = {
-        "version": "combined-v1",
-        "models": ["RandomForestClassifier", "XGBClassifier", "MLPClassifier"],
+        "version": "stacked-v1",
+        "models": ["RandomForestClassifier", "XGBClassifier", "LogisticRegression"],
+        "meta_model": "LogisticRegression",
+        "ensemble": "StackingClassifier",
         "target": "home_win",
         "feature_count": len(feature_cols),
         "features": feature_cols,
@@ -185,7 +203,7 @@ def predict_game(home_team, away_team):
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Train a combined NBA model using Random Forest, XGBoost, and Neural Network."
+        description="Train a stacked NBA model using Random Forest, XGBoost, and Logistic Regression."
     )
     parser.add_argument(
         "--refresh-data",
@@ -245,6 +263,7 @@ def main():
 
     print("Evaluating...")
     evaluate_time_holdout(model, X_train, X_test, y_train, y_test)
+    evaluate_base_models(X_train, X_test, y_train, y_test)
     evaluate_baselines(X_train, X_test, y_train, y_test)
     evaluate_season_backtests(model, feature_df)
 
