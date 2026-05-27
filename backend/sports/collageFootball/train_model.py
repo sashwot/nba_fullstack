@@ -29,12 +29,18 @@ FEATURE_COLS = [
     "away_points_last5",
     "home_allowed_last5",
     "away_allowed_last5",
+    "home_point_diff_last5",
+    "away_point_diff_last5",
+    "point_diff_gap",
     "home_win_pct_last10",
     "away_win_pct_last10",
     "home_rest_days",
     "away_rest_days",
     "home_elo",
     "away_elo",
+    "elo_diff",
+    "same_conference",
+    "same_classification",
     "neutral_site",
     "conference_game",
 ]
@@ -68,7 +74,7 @@ def fetch_games(years=None, api_key=None, sleep_seconds=1) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def normalize_games(df: pd.DataFrame) -> pd.DataFrame:
+def clean_college_football_games(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     df = df[df["completed"].map(_as_bool)]
     df = df.dropna(subset=["homeTeam", "awayTeam", "homePoints", "awayPoints"])
@@ -83,6 +89,9 @@ def normalize_games(df: pd.DataFrame) -> pd.DataFrame:
     return df.dropna(subset=["homePoints", "awayPoints"])
 
 
+normalize_games = clean_college_football_games
+
+
 def load_data(refresh_data=False, years=None) -> pd.DataFrame:
     if refresh_data:
         df = fetch_games(years=years)
@@ -90,14 +99,14 @@ def load_data(refresh_data=False, years=None) -> pd.DataFrame:
         df.to_csv(DATA_PATH, index=False)
         with open(DATA_DIR / "college_football_games.json", "w") as file:
             json.dump(df.to_dict(orient="records"), file, indent=2, default=str)
-        return normalize_games(df)
+        return clean_college_football_games(df)
 
     if not DATA_PATH.exists():
         raise FileNotFoundError(
             f"College football data not found at {DATA_PATH}. "
             "Run with --refresh-data after setting COLLEGE_FOOTBALL_DATA_API_KEY."
         )
-    return normalize_games(pd.read_csv(DATA_PATH))
+    return clean_college_football_games(pd.read_csv(DATA_PATH))
 
 
 def _team_games(df: pd.DataFrame, team: str) -> pd.DataFrame:
@@ -116,6 +125,17 @@ def _won(row, team: str) -> bool:
     return _points_for(row, team) > _points_allowed(row, team)
 
 
+def _opponent(row, team: str) -> str:
+    return row["awayTeam"] if row["homeTeam"] == team else row["homeTeam"]
+
+
+def _team_win_pct(df: pd.DataFrame, team: str) -> float:
+    games = _team_games(df, team)
+    if games.empty:
+        return 0.5
+    return float(games.apply(lambda row: _won(row, team), axis=1).mean())
+
+
 def _latest_elo(df: pd.DataFrame, team: str) -> float:
     games = _team_games(df, team)
     if games.empty:
@@ -126,13 +146,79 @@ def _latest_elo(df: pd.DataFrame, team: str) -> float:
     return float(latest["awayPregameElo"]) if pd.notna(latest["awayPregameElo"]) else 1500.0
 
 
-def build_latest_features(
+def _team_summary_maps(df: pd.DataFrame) -> dict[str, dict[str, float]]:
+    teams = sorted(set(df["homeTeam"]).union(df["awayTeam"]))
+    return {
+        team: {
+            "win_pct": _team_win_pct(df, team),
+            "elo": _latest_elo(df, team),
+            "conference": _latest_team_value(df, team, "homeConference", "awayConference"),
+            "classification": _latest_team_value(df, team, "homeClassification", "awayClassification"),
+        }
+        for team in teams
+    }
+
+
+def _opponent_strength(
+    games: pd.DataFrame,
+    team: str,
+    team_summaries: dict[str, dict[str, float]],
+) -> tuple[float, float]:
+    opponents = games.apply(lambda row: _opponent(row, team), axis=1)
+    if opponents.empty:
+        return 0.5, 1500.0
+    win_pcts = opponents.map(lambda opponent: team_summaries.get(opponent, {}).get("win_pct", 0.5))
+    elos = opponents.map(lambda opponent: team_summaries.get(opponent, {}).get("elo", 1500.0))
+    return float(win_pcts.mean()), float(elos.mean())
+
+
+def _latest_team_value(df: pd.DataFrame, team: str, home_column: str, away_column: str):
+    games = _team_games(df, team)
+    if games.empty:
+        return None
+    latest = games.iloc[-1]
+    value = latest[home_column] if latest["homeTeam"] == team else latest[away_column]
+    return value if pd.notna(value) else None
+
+
+def _same_latest_value(df: pd.DataFrame, home_team: str, away_team: str, home_column: str, away_column: str) -> int:
+    home_value = _latest_team_value(df, home_team, home_column, away_column)
+    away_value = _latest_team_value(df, away_team, home_column, away_column)
+    return int(bool(home_value and away_value and home_value == away_value))
+
+
+def _update_team_summary(summaries: dict, row) -> None:
+    for team, points, allowed, elo_column, conference_column, classification_column in (
+        (row["homeTeam"], float(row["homePoints"]), float(row["awayPoints"]), "homePregameElo", "homeConference", "homeClassification"),
+        (row["awayTeam"], float(row["awayPoints"]), float(row["homePoints"]), "awayPregameElo", "awayConference", "awayClassification"),
+    ):
+        summary = summaries.setdefault(
+            team,
+            {
+                "games": 0,
+                "wins": 0,
+                "win_pct": 0.5,
+                "elo": 1500.0,
+                "conference": None,
+                "classification": None,
+            },
+        )
+        summary["games"] += 1
+        summary["wins"] += int(points > allowed)
+        summary["win_pct"] = summary["wins"] / summary["games"]
+        summary["elo"] = float(row[elo_column]) if pd.notna(row[elo_column]) else 1500.0
+        summary["conference"] = row[conference_column] if pd.notna(row[conference_column]) else None
+        summary["classification"] = row[classification_column] if pd.notna(row[classification_column]) else None
+
+
+def transform_college_football_features(
     df: pd.DataFrame,
     home_team: str,
     away_team: str,
     feature_cols=None,
     neutral_site=False,
     conference_game=False,
+    team_summaries=None,
 ) -> pd.DataFrame:
     teams = set(df["homeTeam"]).union(df["awayTeam"])
     if home_team not in teams:
@@ -148,45 +234,70 @@ def build_latest_features(
     latest_date = df["startDate"].max()
     home_last_date = home_games["startDate"].max()
     away_last_date = away_games["startDate"].max()
+    home_points_last5 = home_games.tail(5).apply(lambda row: _points_for(row, home_team), axis=1).mean()
+    away_points_last5 = away_games.tail(5).apply(lambda row: _points_for(row, away_team), axis=1).mean()
+    home_allowed_last5 = home_games.tail(5).apply(lambda row: _points_allowed(row, home_team), axis=1).mean()
+    away_allowed_last5 = away_games.tail(5).apply(lambda row: _points_allowed(row, away_team), axis=1).mean()
+    home_point_diff_last5 = home_points_last5 - home_allowed_last5
+    away_point_diff_last5 = away_points_last5 - away_allowed_last5
+    team_summaries = team_summaries or _team_summary_maps(df)
+    home_summary = team_summaries.get(home_team, {})
+    away_summary = team_summaries.get(away_team, {})
+    home_elo = home_summary.get("elo", 1500.0)
+    away_elo = away_summary.get("elo", 1500.0)
 
     features = {
-        "home_points_last5": home_games.tail(5).apply(lambda row: _points_for(row, home_team), axis=1).mean(),
-        "away_points_last5": away_games.tail(5).apply(lambda row: _points_for(row, away_team), axis=1).mean(),
-        "home_allowed_last5": home_games.tail(5).apply(lambda row: _points_allowed(row, home_team), axis=1).mean(),
-        "away_allowed_last5": away_games.tail(5).apply(lambda row: _points_allowed(row, away_team), axis=1).mean(),
+        "home_points_last5": home_points_last5,
+        "away_points_last5": away_points_last5,
+        "home_allowed_last5": home_allowed_last5,
+        "away_allowed_last5": away_allowed_last5,
+        "home_point_diff_last5": home_point_diff_last5,
+        "away_point_diff_last5": away_point_diff_last5,
+        "point_diff_gap": home_point_diff_last5 - away_point_diff_last5,
         "home_win_pct_last10": home_games.apply(lambda row: _won(row, home_team), axis=1).mean(),
         "away_win_pct_last10": away_games.apply(lambda row: _won(row, away_team), axis=1).mean(),
         "home_rest_days": max(int((latest_date - home_last_date).days), 0),
         "away_rest_days": max(int((latest_date - away_last_date).days), 0),
-        "home_elo": _latest_elo(df, home_team),
-        "away_elo": _latest_elo(df, away_team),
+        "home_elo": home_elo,
+        "away_elo": away_elo,
+        "elo_diff": home_elo - away_elo,
+        "same_conference": int(bool(home_summary.get("conference") and away_summary.get("conference") and home_summary["conference"] == away_summary["conference"])),
+        "same_classification": int(bool(home_summary.get("classification") and away_summary.get("classification") and home_summary["classification"] == away_summary["classification"])),
         "neutral_site": int(neutral_site),
         "conference_game": int(conference_game),
     }
     return pd.DataFrame([features])[feature_cols or FEATURE_COLS]
 
 
+build_latest_features = transform_college_football_features
+
+
 def prepare_dataset(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, list[str]]:
     rows = []
+    team_summaries = {}
     for idx, game in df.iterrows():
         prior = df.iloc[:idx]
         if len(prior) < 20:
+            _update_team_summary(team_summaries, game)
             continue
         home_team = game["homeTeam"]
         away_team = game["awayTeam"]
         try:
-            features = build_latest_features(
+            features = transform_college_football_features(
                 prior,
                 home_team,
                 away_team,
                 FEATURE_COLS,
                 neutral_site=game["neutralSite"],
                 conference_game=game["conferenceGame"],
+                team_summaries=team_summaries,
             ).iloc[0].to_dict()
         except ValueError:
+            _update_team_summary(team_summaries, game)
             continue
         features["home_win"] = int(float(game["homePoints"]) > float(game["awayPoints"]))
         rows.append(features)
+        _update_team_summary(team_summaries, game)
 
     dataset = pd.DataFrame(rows)
     if dataset.empty:

@@ -15,24 +15,24 @@ try:
         DEFAULT_YEARS,
         FEATURE_COLS_PATH,
         MODEL_DIR,
-        build_latest_features,
         build_team_rankings,
         build_team_stats,
         load_data,
         prepare_dataset,
         split_time_holdout,
+        transform_college_football_features,
     )
 except ImportError:
     from train_model import (
         DEFAULT_YEARS,
         FEATURE_COLS_PATH,
         MODEL_DIR,
-        build_latest_features,
         build_team_rankings,
         build_team_stats,
         load_data,
         prepare_dataset,
         split_time_holdout,
+        transform_college_football_features,
     )
 
 
@@ -148,7 +148,7 @@ def build_prediction_features(home_team, away_team, feature_cols, neutral_site=F
     df = load_data(refresh_data=False)
     if df.empty:
         raise ValueError("College football game data is empty. Refresh model data first.")
-    return build_latest_features(
+    return transform_college_football_features(
         df,
         home_team,
         away_team,

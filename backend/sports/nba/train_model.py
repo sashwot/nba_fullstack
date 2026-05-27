@@ -48,6 +48,56 @@ REQUIRED_COLUMNS = [
     "away_turnovers",
 ]
 
+FEATURE_COLS = [
+    "home_points_last5",
+    "away_points_last5",
+    "home_rebounds_last5",
+    "away_rebounds_last5",
+    "home_turnovers_last5",
+    "away_turnovers_last5",
+    "home_win_pct_last10",
+    "away_win_pct_last10",
+    "home_rest_days",
+    "away_rest_days",
+    "home_elo",
+    "away_elo",
+]
+
+TEAM_NAME_TO_CODE = {
+    "Atlanta Hawks": "ATL",
+    "Boston Celtics": "BOS",
+    "Brooklyn Nets": "BKN",
+    "Charlotte Hornets": "CHA",
+    "Chicago Bulls": "CHI",
+    "Cleveland Cavaliers": "CLE",
+    "Dallas Mavericks": "DAL",
+    "Denver Nuggets": "DEN",
+    "Detroit Pistons": "DET",
+    "Golden State Warriors": "GSW",
+    "Houston Rockets": "HOU",
+    "Indiana Pacers": "IND",
+    "LA Clippers": "LAC",
+    "LA Lakers": "LAL",
+    "Los Angeles Clippers": "LAC",
+    "Los Angeles Lakers": "LAL",
+    "Memphis Grizzlies": "MEM",
+    "Miami Heat": "MIA",
+    "Milwaukee Bucks": "MIL",
+    "Minnesota Timberwolves": "MIN",
+    "New Orleans Pelicans": "NOP",
+    "New York Knicks": "NYK",
+    "Oklahoma City Thunder": "OKC",
+    "Orlando Magic": "ORL",
+    "Philadelphia 76ers": "PHI",
+    "Phoenix Suns": "PHX",
+    "Portland Trail Blazers": "POR",
+    "Sacramento Kings": "SAC",
+    "San Antonio Spurs": "SAS",
+    "Toronto Raptors": "TOR",
+    "Utah Jazz": "UTA",
+    "Washington Wizards": "WAS",
+}
+
 NBA_STATS_HEADERS = {
     "Host": "stats.nba.com",
     "User-Agent": (
@@ -64,6 +114,37 @@ NBA_STATS_HEADERS = {
     "x-nba-stats-origin": "stats",
     "x-nba-stats-token": "true",
 }
+
+
+def team_code(team: str) -> str:
+    return TEAM_NAME_TO_CODE.get(team, team).upper()
+
+
+def clean_nba_games(df: pd.DataFrame) -> pd.DataFrame:
+    missing_cols = sorted(set(REQUIRED_COLUMNS) - set(df.columns))
+    if missing_cols:
+        raise ValueError(
+            "nba_games.csv is missing required columns: "
+            + ", ".join(missing_cols)
+        )
+
+    df = df.copy()
+    df["date"] = pd.to_datetime(df["date"], errors="coerce")
+
+    numeric_cols = [
+        "home_points",
+        "away_points",
+        "home_rebounds",
+        "away_rebounds",
+        "home_turnovers",
+        "away_turnovers",
+    ]
+    for column in numeric_cols:
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+
+    df = df.dropna(subset=REQUIRED_COLUMNS)
+    df = df.sort_values("date").reset_index(drop=True)
+    return df
 
 
 def boxscore_to_training_row(box_game):
@@ -315,26 +396,19 @@ def load_data(
         df = fetch_games_from_nba_api(seasons=seasons, max_games=max_games)
         if include_today:
             df = add_todays_completed_games(df)
-        return df
+        return clean_nba_games(df)
 
     df = pd.read_csv(DATA_PATH)
-
-    missing_cols = sorted(set(REQUIRED_COLUMNS) - set(df.columns))
-    if missing_cols:
-        raise ValueError(
-            "nba_games.csv is missing required columns: "
-            + ", ".join(missing_cols)
-        )
 
     if df.empty:
         print(f"{DATA_PATH} has no game rows; fetching data from nba_api...")
         df = fetch_games_from_nba_api(seasons=seasons)
 
-    df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values("date").reset_index(drop=True)
+    df = clean_nba_games(df)
 
     if include_today:
         df = add_todays_completed_games(df)
+        df = clean_nba_games(df)
 
     return df
 
@@ -499,36 +573,42 @@ def add_elo_ratings(df, k=20, initial_rating=1500):
     return df
 
 
+def calculate_latest_elo_ratings(df, k=20, initial_rating=1500):
+    ratings = {}
+
+    for _, row in df.iterrows():
+        home = row["home_team"]
+        away = row["away_team"]
+        ratings.setdefault(home, initial_rating)
+        ratings.setdefault(away, initial_rating)
+
+        home_elo = ratings[home]
+        away_elo = ratings[away]
+        expected_home = 1 / (1 + 10 ** ((away_elo - home_elo) / 400))
+        actual_home = int(row["home_points"] > row["away_points"])
+
+        ratings[home] += k * (actual_home - expected_home)
+        ratings[away] += k * ((1 - actual_home) - (1 - expected_home))
+
+    return ratings
+
+
 # =====================================================
 # PREPARE TRAINING DATA
 # =====================================================
 
 
-def prepare_dataset(df):
+def transform_nba_training_data(df):
     original_rows = len(df)
 
+    df = clean_nba_games(df)
     df = add_target(df)
     df = add_rolling_features(df)
     df = add_winrate_features(df)
     df = add_rest_days(df)
     df = add_elo_ratings(df)
 
-    feature_cols = [
-        "home_points_last5",
-        "away_points_last5",
-        "home_rebounds_last5",
-        "away_rebounds_last5",
-        "home_turnovers_last5",
-        "away_turnovers_last5",
-        "home_win_pct_last10",
-        "away_win_pct_last10",
-        "home_rest_days",
-        "away_rest_days",
-        "home_elo",
-        "away_elo"
-    ]
-
-    df = df.dropna(subset=feature_cols + ["home_win"]).reset_index(drop=True)
+    df = df.dropna(subset=FEATURE_COLS + ["home_win"]).reset_index(drop=True)
 
     if df.empty:
         raise ValueError(
@@ -538,10 +618,59 @@ def prepare_dataset(df):
             "or reduce the rolling windows."
         )
 
-    X = df[feature_cols]
+    X = df[FEATURE_COLS]
     y = df["home_win"]
 
-    return X, y, feature_cols
+    return X, y, FEATURE_COLS
+
+
+def transform_nba_prediction_features(df, home_team, away_team, feature_cols=None):
+    df = clean_nba_games(df)
+    if df.empty:
+        raise ValueError("NBA game data is empty. Refresh model data first.")
+
+    feature_cols = feature_cols or FEATURE_COLS
+    home = team_code(home_team)
+    away = team_code(away_team)
+    teams = set(df["home_team"]).union(df["away_team"])
+
+    if home not in teams:
+        raise ValueError(f"No game history found for home team: {home_team}")
+    if away not in teams:
+        raise ValueError(f"No game history found for away team: {away_team}")
+
+    home_games = df[df["home_team"] == home].tail(10)
+    away_games = df[df["away_team"] == away].tail(10)
+
+    if len(home_games) < 5 or len(away_games) < 5:
+        raise ValueError(
+            "Not enough recent home/away history for these teams. Refresh with more games."
+        )
+
+    latest_date = df["date"].max()
+    last_home_date = df[(df["home_team"] == home) | (df["away_team"] == home)]["date"].max()
+    last_away_date = df[(df["home_team"] == away) | (df["away_team"] == away)]["date"].max()
+    ratings = calculate_latest_elo_ratings(df)
+
+    features = {
+        "home_points_last5": home_games.tail(5)["home_points"].mean(),
+        "away_points_last5": away_games.tail(5)["away_points"].mean(),
+        "home_rebounds_last5": home_games.tail(5)["home_rebounds"].mean(),
+        "away_rebounds_last5": away_games.tail(5)["away_rebounds"].mean(),
+        "home_turnovers_last5": home_games.tail(5)["home_turnovers"].mean(),
+        "away_turnovers_last5": away_games.tail(5)["away_turnovers"].mean(),
+        "home_win_pct_last10": (home_games["home_points"] > home_games["away_points"]).mean(),
+        "away_win_pct_last10": (away_games["away_points"] > away_games["home_points"]).mean(),
+        "home_rest_days": max(int((latest_date - last_home_date).days), 0),
+        "away_rest_days": max(int((latest_date - last_away_date).days), 0),
+        "home_elo": ratings.get(home, 1500),
+        "away_elo": ratings.get(away, 1500),
+    }
+
+    return pd.DataFrame([features])[feature_cols]
+
+
+prepare_dataset = transform_nba_training_data
 
 
 def split_time_holdout(X, y, test_size=0.2):

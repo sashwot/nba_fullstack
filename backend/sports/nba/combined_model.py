@@ -1,9 +1,7 @@
 import argparse
 import json
-from pathlib import Path
 
 import joblib
-import pandas as pd
 from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier, VotingClassifier
 from sklearn.metrics import accuracy_score, log_loss, roc_auc_score
@@ -15,56 +13,16 @@ from xgboost import XGBClassifier
 from .train_model import (
     DEFAULT_SEASONS,
     MODEL_DIR,
-    DATA_PATH,
     load_data,
     prepare_dataset,
     split_time_holdout,
+    transform_nba_prediction_features,
 )
 
 
 COMBINED_MODEL_PATH = MODEL_DIR / "combined_model.pkl"
 COMBINED_SCHEMA_PATH = MODEL_DIR / "combined_schema.json"
 FEATURE_COLS_PATH = MODEL_DIR / "feature_cols.pkl"
-
-TEAM_NAME_TO_CODE = {
-    "Atlanta Hawks": "ATL",
-    "Boston Celtics": "BOS",
-    "Brooklyn Nets": "BKN",
-    "Charlotte Hornets": "CHA",
-    "Chicago Bulls": "CHI",
-    "Cleveland Cavaliers": "CLE",
-    "Dallas Mavericks": "DAL",
-    "Denver Nuggets": "DEN",
-    "Detroit Pistons": "DET",
-    "Golden State Warriors": "GSW",
-    "Houston Rockets": "HOU",
-    "Indiana Pacers": "IND",
-    "LA Clippers": "LAC",
-    "LA Lakers": "LAL",
-    "Los Angeles Clippers": "LAC",
-    "Los Angeles Lakers": "LAL",
-    "Memphis Grizzlies": "MEM",
-    "Miami Heat": "MIA",
-    "Milwaukee Bucks": "MIL",
-    "Minnesota Timberwolves": "MIN",
-    "New Orleans Pelicans": "NOP",
-    "New York Knicks": "NYK",
-    "Oklahoma City Thunder": "OKC",
-    "Orlando Magic": "ORL",
-    "Philadelphia 76ers": "PHI",
-    "Phoenix Suns": "PHX",
-    "Portland Trail Blazers": "POR",
-    "Sacramento Kings": "SAC",
-    "San Antonio Spurs": "SAS",
-    "Toronto Raptors": "TOR",
-    "Utah Jazz": "UTA",
-    "Washington Wizards": "WAS",
-}
-
-
-def team_code(team):
-    return TEAM_NAME_TO_CODE.get(team, team).upper()
-
 
 def build_combined_model():
     random_forest = RandomForestClassifier(
@@ -189,72 +147,9 @@ def load_combined_artifacts():
     return model, feature_cols, schema
 
 
-def add_latest_elo(df, k=20, initial_rating=1500):
-    ratings = {}
-
-    for _, row in df.iterrows():
-        home = row["home_team"]
-        away = row["away_team"]
-        ratings.setdefault(home, initial_rating)
-        ratings.setdefault(away, initial_rating)
-
-        home_elo = ratings[home]
-        away_elo = ratings[away]
-        expected_home = 1 / (1 + 10 ** ((away_elo - home_elo) / 400))
-        actual_home = int(row["home_points"] > row["away_points"])
-
-        ratings[home] += k * (actual_home - expected_home)
-        ratings[away] += k * ((1 - actual_home) - (1 - expected_home))
-
-    return ratings
-
-
 def build_prediction_features(home_team, away_team, feature_cols):
-    df = pd.read_csv(DATA_PATH)
-    if df.empty:
-        raise ValueError("NBA game data is empty. Refresh model data first.")
-
-    df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values("date").reset_index(drop=True)
-
-    home = team_code(home_team)
-    away = team_code(away_team)
-    teams = set(df["home_team"]).union(df["away_team"])
-
-    if home not in teams:
-        raise ValueError(f"No game history found for home team: {home_team}")
-    if away not in teams:
-        raise ValueError(f"No game history found for away team: {away_team}")
-
-    home_games = df[df["home_team"] == home].tail(10)
-    away_games = df[df["away_team"] == away].tail(10)
-
-    if len(home_games) < 5 or len(away_games) < 5:
-        raise ValueError(
-            "Not enough recent home/away history for these teams. Refresh with more games."
-        )
-
-    latest_date = df["date"].max()
-    last_home_date = df[(df["home_team"] == home) | (df["away_team"] == home)]["date"].max()
-    last_away_date = df[(df["home_team"] == away) | (df["away_team"] == away)]["date"].max()
-    ratings = add_latest_elo(df)
-
-    features = {
-        "home_points_last5": home_games.tail(5)["home_points"].mean(),
-        "away_points_last5": away_games.tail(5)["away_points"].mean(),
-        "home_rebounds_last5": home_games.tail(5)["home_rebounds"].mean(),
-        "away_rebounds_last5": away_games.tail(5)["away_rebounds"].mean(),
-        "home_turnovers_last5": home_games.tail(5)["home_turnovers"].mean(),
-        "away_turnovers_last5": away_games.tail(5)["away_turnovers"].mean(),
-        "home_win_pct_last10": (home_games["home_points"] > home_games["away_points"]).mean(),
-        "away_win_pct_last10": (away_games["away_points"] > away_games["home_points"]).mean(),
-        "home_rest_days": max(int((latest_date - last_home_date).days), 0),
-        "away_rest_days": max(int((latest_date - last_away_date).days), 0),
-        "home_elo": ratings.get(home, 1500),
-        "away_elo": ratings.get(away, 1500),
-    }
-
-    return pd.DataFrame([features])[feature_cols]
+    df = load_data(include_today=False)
+    return transform_nba_prediction_features(df, home_team, away_team, feature_cols)
 
 
 def predict_game(home_team, away_team):

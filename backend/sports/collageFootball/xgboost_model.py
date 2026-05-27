@@ -5,18 +5,18 @@ import joblib
 try:
     from .train_model import (
         MODEL_DIR,
-        build_latest_features,
         build_team_rankings,
         build_team_stats,
         load_data,
+        transform_college_football_features,
     )
 except ImportError:
     from train_model import (
         MODEL_DIR,
-        build_latest_features,
         build_team_rankings,
         build_team_stats,
         load_data,
+        transform_college_football_features,
     )
 
 
@@ -52,7 +52,7 @@ def build_prediction_features(
     if df.empty:
         raise ValueError("College football game data is empty. Refresh model data first.")
 
-    return build_latest_features(
+    return transform_college_football_features(
         df,
         home_team,
         away_team,
