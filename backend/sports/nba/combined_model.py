@@ -209,8 +209,14 @@ def parse_args():
     parser.add_argument(
         "--max-games",
         type=int,
-        default=400,
-        help="Maximum completed games to fetch through the NBA Live fallback.",
+        default=1300,
+        help="Maximum regular-season game IDs to scan per season for CDN fallback.",
+    )
+    parser.add_argument(
+        "--fetch-source",
+        choices=["auto", "stats", "cdn"],
+        default="auto",
+        help="Use stats.nba.com, public NBA CDN boxscores, or auto fallback.",
     )
     return parser.parse_args()
 
@@ -224,6 +230,7 @@ def main():
         seasons=args.seasons,
         include_today=not args.skip_today,
         max_games=args.max_games,
+        fetch_source=args.fetch_source,
     )
 
     print("Engineering features...")

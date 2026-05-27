@@ -46,6 +46,10 @@ MODEL_DIR.mkdir(exist_ok=True)
 
 DATA_PATH = BACKEND_DIR / "data" / "nba_games.csv"
 NBA_SCHEDULE_URL = "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json"
+NBA_BOXSCORE_URLS = [
+    "https://nba-prod-us-east-1-mediaops-stats.s3.amazonaws.com/NBA/liveData/boxscore/boxscore_{game_id}.json",
+    "https://cdn.nba.com/static/json/liveData/boxscore/boxscore_{game_id}.json",
+]
 
 
 def recent_completed_seasons(count=3, current_year=None):
@@ -137,6 +141,13 @@ NBA_STATS_HEADERS = {
     "x-nba-stats-token": "true",
 }
 
+NBA_CDN_HEADERS = {
+    "User-Agent": NBA_STATS_HEADERS["User-Agent"],
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Connection": "keep-alive",
+}
+
 
 def team_code(team: str) -> str:
     return TEAM_NAME_TO_CODE.get(team, team).upper()
@@ -195,6 +206,14 @@ def boxscore_to_training_row(box_game):
         "home_turnovers": int(home_stats["turnoversTotal"]),
         "away_turnovers": int(away_stats["turnoversTotal"]),
     }
+
+
+def season_code(season: str) -> str:
+    return season.split("-")[0][-2:]
+
+
+def game_id_for_regular_season(season: str, game_number: int) -> str:
+    return f"002{season_code(season)}{game_number:05d}"
 
 
 def save_games_csv(df):
@@ -259,7 +278,82 @@ def fetch_games_from_live_boxscores(max_games=400, timeout=20):
     if df.empty:
         raise ValueError("NBA Live box score fallback returned no completed games.")
 
-    return save_games_csv(df)
+    return df
+
+
+def fetch_games_from_cdn_boxscores(
+    seasons=DEFAULT_SEASONS,
+    max_game_id=1300,
+    timeout=12,
+    pause_seconds=0.03,
+    stop_after_consecutive_misses=120,
+):
+    rows = []
+
+    for season in seasons:
+        print(f"Fetching {season} boxscores from NBA CDN...")
+        season_rows = []
+        consecutive_misses = 0
+
+        for game_number in range(1, max_game_id + 1):
+            game_id = game_id_for_regular_season(season, game_number)
+            response = None
+
+            for url_template in NBA_BOXSCORE_URLS:
+                url = url_template.format(game_id=game_id)
+                try:
+                    response = requests.get(url, headers=NBA_CDN_HEADERS, timeout=timeout)
+                except RequestException as exc:
+                    response = None
+                    last_error = exc
+                    continue
+
+                if response.ok or response.status_code == 404:
+                    break
+
+            if response is None:
+                consecutive_misses += 1
+                if game_number == 1 or consecutive_misses % 25 == 0:
+                    print(f"Skipping {game_id} after boxscore request error: {last_error}")
+                continue
+
+            if response.status_code == 404:
+                consecutive_misses += 1
+            elif response.ok:
+                try:
+                    payload = response.json()
+                except ValueError:
+                    consecutive_misses += 1
+                    continue
+
+                row = boxscore_to_training_row(payload.get("game", {}))
+                if row:
+                    season_rows.append(row)
+                    consecutive_misses = 0
+            else:
+                consecutive_misses += 1
+
+            if game_number % 100 == 0:
+                print(f"{season}: scanned {game_number} game IDs, found {len(season_rows)} games...")
+
+            if season_rows and consecutive_misses >= stop_after_consecutive_misses:
+                print(
+                    f"{season}: stopping after {consecutive_misses} consecutive missing "
+                    f"game IDs at {game_id}."
+                )
+                break
+
+            if pause_seconds:
+                time.sleep(pause_seconds)
+
+        print(f"{season}: fetched {len(season_rows)} completed regular-season games from CDN.")
+        rows.extend(season_rows)
+
+    df = pd.DataFrame(rows, columns=REQUIRED_COLUMNS)
+    if df.empty:
+        raise ValueError("NBA CDN boxscore fallback returned no completed games.")
+
+    return df
 
 
 def fetch_games_from_nba_api(
@@ -269,7 +363,11 @@ def fetch_games_from_nba_api(
     retries=3,
     timeout=30,
     max_games=400,
+    source="auto",
 ):
+    if source == "cdn":
+        return fetch_games_from_cdn_boxscores(seasons=seasons, max_game_id=max_games)
+
     try:
         from nba_api.stats.endpoints import leaguegamelog
     except ImportError as exc:
@@ -279,6 +377,7 @@ def fetch_games_from_nba_api(
         ) from exc
 
     frames = []
+    cdn_frames = []
 
     for season in seasons:
         for season_type in season_types:
@@ -301,6 +400,16 @@ def fetch_games_from_nba_api(
                 except RequestException as exc:
                     if attempt == retries:
                         print(f"Skipping {season} after stats.nba.com error: {exc}")
+                        if source == "auto":
+                            try:
+                                cdn_frames.append(
+                                    fetch_games_from_cdn_boxscores(
+                                        seasons=[season],
+                                        max_game_id=max_games,
+                                    )
+                                )
+                            except ValueError as fallback_exc:
+                                print(f"CDN fallback also failed for {season}: {fallback_exc}")
                         break
 
                     wait_seconds = pause_seconds * attempt
@@ -313,37 +422,41 @@ def fetch_games_from_nba_api(
             if fetched:
                 time.sleep(pause_seconds)
 
-    if not frames:
+    if not frames and not cdn_frames:
         raise ValueError(
-            "nba_api returned no historical season data. Check network access to "
-            "stats.nba.com, then rerun with --refresh-data."
+            "No historical NBA data was fetched. Check network access, then rerun "
+            "with --refresh-data --fetch-source cdn."
         )
 
-    raw = pd.concat(frames, ignore_index=True)
-    raw = raw.dropna(subset=["GAME_ID", "GAME_DATE", "MATCHUP", "PTS", "REB", "TOV"])
-
     games = []
-    for _, game_rows in raw.groupby("GAME_ID"):
-        home_rows = game_rows[game_rows["MATCHUP"].str.contains(" vs. ", regex=False)]
-        away_rows = game_rows[game_rows["MATCHUP"].str.contains(" @ ", regex=False)]
+    if frames:
+        raw = pd.concat(frames, ignore_index=True)
+        raw = raw.dropna(subset=["GAME_ID", "GAME_DATE", "MATCHUP", "PTS", "REB", "TOV"])
 
-        if len(home_rows) != 1 or len(away_rows) != 1:
-            continue
+        for _, game_rows in raw.groupby("GAME_ID"):
+            home_rows = game_rows[game_rows["MATCHUP"].str.contains(" vs. ", regex=False)]
+            away_rows = game_rows[game_rows["MATCHUP"].str.contains(" @ ", regex=False)]
 
-        home = home_rows.iloc[0]
-        away = away_rows.iloc[0]
+            if len(home_rows) != 1 or len(away_rows) != 1:
+                continue
 
-        games.append({
-            "date": home["GAME_DATE"],
-            "home_team": home["TEAM_ABBREVIATION"],
-            "away_team": away["TEAM_ABBREVIATION"],
-            "home_points": int(home["PTS"]),
-            "away_points": int(away["PTS"]),
-            "home_rebounds": int(home["REB"]),
-            "away_rebounds": int(away["REB"]),
-            "home_turnovers": int(home["TOV"]),
-            "away_turnovers": int(away["TOV"]),
-        })
+            home = home_rows.iloc[0]
+            away = away_rows.iloc[0]
+
+            games.append({
+                "date": home["GAME_DATE"],
+                "home_team": home["TEAM_ABBREVIATION"],
+                "away_team": away["TEAM_ABBREVIATION"],
+                "home_points": int(home["PTS"]),
+                "away_points": int(away["PTS"]),
+                "home_rebounds": int(home["REB"]),
+                "away_rebounds": int(away["REB"]),
+                "home_turnovers": int(home["TOV"]),
+                "away_turnovers": int(away["TOV"]),
+            })
+
+    if cdn_frames:
+        games.extend(pd.concat(cdn_frames, ignore_index=True).to_dict(orient="records"))
 
     df = pd.DataFrame(games, columns=REQUIRED_COLUMNS)
     if df.empty:
@@ -422,9 +535,10 @@ def load_data(
     seasons=DEFAULT_SEASONS,
     include_today=True,
     max_games=400,
+    fetch_source="auto",
 ):
     if refresh_data or not DATA_PATH.exists() or DATA_PATH.stat().st_size == 0:
-        df = fetch_games_from_nba_api(seasons=seasons, max_games=max_games)
+        df = fetch_games_from_nba_api(seasons=seasons, max_games=max_games, source=fetch_source)
         if include_today:
             df = add_todays_completed_games(df)
         cleaned_df, _ = clean_nba_dataframe(df)
@@ -438,7 +552,7 @@ def load_data(
 
     if df.empty:
         print(f"{DATA_PATH} has no game rows; fetching data from nba_api...")
-        df = fetch_games_from_nba_api(seasons=seasons)
+        df = fetch_games_from_nba_api(seasons=seasons, source=fetch_source)
 
     df = clean_nba_games(df)
 
@@ -1029,8 +1143,14 @@ def parse_args():
     parser.add_argument(
         "--max-games",
         type=int,
-        default=400,
-        help="Maximum completed games to fetch through the NBA Live fallback.",
+        default=1300,
+        help="Maximum regular-season game IDs to scan per season for CDN fallback.",
+    )
+    parser.add_argument(
+        "--fetch-source",
+        choices=["auto", "stats", "cdn"],
+        default="auto",
+        help="Use stats.nba.com, public NBA CDN boxscores, or auto fallback.",
     )
     return parser.parse_args()
 
@@ -1044,6 +1164,7 @@ def main():
         seasons=args.seasons,
         include_today=not args.skip_today,
         max_games=args.max_games,
+        fetch_source=args.fetch_source,
     )
 
     print("Engineering features...")
