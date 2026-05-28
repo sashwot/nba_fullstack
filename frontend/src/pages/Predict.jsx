@@ -226,140 +226,226 @@ export default function Predict() {
     ? selectedRankings
     : collegeRankings.map(team => ({ teamName: team.team, rankings: team }))
   const displayedRankingItems = sport === 'nba' ? rankingItems : collegeFootballRankingItems
+  const matchupReady = Boolean(homeTeam && awayTeam)
 
   return (
-    <div className="fade-up">
-      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 42, letterSpacing: 2, color: 'var(--accent)', marginBottom: '0.25rem' }}>
-        PREDICT {sportLabel.toUpperCase()}
-      </h1>
-      <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: '2rem' }}>
-        Active sport: <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{sportLabel}</span>
-      </p>
-
-      <div style={{ ...cardStyle, marginBottom: 24 }}>
-        <div style={sectionLabel}>Sport</div>
-        <div style={sportChoiceGridStyle}>
-          <button type="button" onClick={() => handleSportChange('nba')} style={sportChoiceButtonStyle(sport === 'nba')}>
-            <span style={sportChoiceTitleStyle}>NBA</span>
-            <span style={sportChoiceMetaStyle}>Basketball teams</span>
-          </button>
-          <button type="button" onClick={() => handleSportChange('college_football')} style={sportChoiceButtonStyle(sport === 'college_football')}>
-            <span style={sportChoiceTitleStyle}>College Football</span>
-            <span style={sportChoiceMetaStyle}>College football teams</span>
-          </button>
-        </div>
-      </div>
-
-      <div style={teamPickerGridStyle}>
-        {/* Home team */}
-        <div style={cardStyle}>
-          <div style={sectionLabel}>Home team</div>
-          <select value={homeTeam} onChange={e => { setHomeTeam(e.target.value); setResult(null); setCollegeRankings([]); setShowRankings(false) }}
-            style={selectStyle}>
-            <option value="">Select {sportLabel} team...</option>
-            {currentTeams.map(t => <option key={t} value={t}>{t}</option>)}
-          </select>
-          {sport === 'nba' && homeTeam && TEAM_STATS[homeTeam] && (
-            <div style={{ marginTop: 16 }}>
-              {statRow('Net Rating', TEAM_STATS[homeTeam].net.toFixed(1))}
-              {statRow('Win %', (TEAM_STATS[homeTeam].w/82*100).toFixed(1) + '%')}
-              {statRow('Pts/G', TEAM_STATS[homeTeam].pts.toFixed(1))}
-              {statRow('FG%', (TEAM_STATS[homeTeam].fg*100).toFixed(1) + '%')}
-            </div>
-          )}
-        </div>
-
-        {/* Away team */}
-        <div style={cardStyle}>
-          <div style={sectionLabel}>Away team</div>
-          <select value={awayTeam} onChange={e => { setAwayTeam(e.target.value); setResult(null); setCollegeRankings([]); setShowRankings(false) }}
-            style={selectStyle}>
-            <option value="">Select {sportLabel} team...</option>
-            {currentTeams.map(t => <option key={t} value={t}>{t}</option>)}
-          </select>
-          {sport === 'nba' && awayTeam && TEAM_STATS[awayTeam] && (
-            <div style={{ marginTop: 16 }}>
-              {statRow('Net Rating', TEAM_STATS[awayTeam].net.toFixed(1))}
-              {statRow('Win %', (TEAM_STATS[awayTeam].w/82*100).toFixed(1) + '%')}
-              {statRow('Pts/G', TEAM_STATS[awayTeam].pts.toFixed(1))}
-              {statRow('FG%', (TEAM_STATS[awayTeam].fg*100).toFixed(1) + '%')}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Context */}
-      <div style={{ ...cardStyle, marginBottom: 24, display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+    <div className="fade-up" style={{ maxWidth: 1180 }}>
+      <div style={pageHeaderStyle}>
         <div>
-          <div style={sectionLabel}>Model</div>
-          <select value={modelType} onChange={e => { setModelType(e.target.value); setResult(null) }} style={{ ...selectStyle, width: 'min(100%, 220px)' }}>
-            <option value="xgboost">XGBoost</option>
-            <option value="combined">Combined ensemble</option>
-          </select>
+          <div style={sectionLabel}>Prediction workspace</div>
+          <h1 style={pageTitleStyle}>Build a matchup</h1>
+          <p style={pageSubtitleStyle}>Choose teams, set the model context, then run one clean prediction.</p>
         </div>
-        {sport === 'nba' ? (
-          <>
-            <div>
-              <div style={sectionLabel}>Rest days (home)</div>
-              <select value={restDays} onChange={e => setRestDays(Number(e.target.value))} style={{ ...selectStyle, width: 'min(100%, 160px)' }}>
-                {[0,1,2,3,4,5].map(d => <option key={d} value={d}>{d} day{d !== 1 ? 's' : ''}</option>)}
-              </select>
-            </div>
-            <div>
-              <div style={sectionLabel}>Back-to-back?</div>
-              <select value={b2b} onChange={e => setB2b(Number(e.target.value))} style={{ ...selectStyle, width: 'min(100%, 160px)' }}>
-                <option value={0}>No</option>
-                <option value={1}>Yes</option>
-              </select>
-            </div>
-          </>
-        ) : (
-          <>
-            <label style={checkboxLabelStyle}>
-              <input type="checkbox" checked={neutralSite} onChange={e => { setNeutralSite(e.target.checked); setResult(null) }} />
-              Neutral site
-            </label>
-            <label style={checkboxLabelStyle}>
-              <input type="checkbox" checked={conferenceGame} onChange={e => { setConferenceGame(e.target.checked); setResult(null) }} />
-              Conference game
-            </label>
-          </>
-        )}
-        <div>
-          <div style={sectionLabel}>Pick filter</div>
-          <select value={pickThreshold} onChange={e => setPickThreshold(Number(e.target.value))} style={{ ...selectStyle, width: 'min(100%, 180px)' }}>
-            {confidenceThresholds.map(threshold => (
-              <option key={threshold} value={threshold}>
-                {Math.round(threshold * 100)}% confidence
-              </option>
-            ))}
-          </select>
+        <div style={activeSportStyle}>
+          <span style={{ color: 'var(--muted)', fontSize: 12 }}>Active sport</span>
+          <strong>{sportLabel}</strong>
         </div>
       </div>
 
-      <div style={actionRowStyle}>
-        <button onClick={handlePredict} disabled={loading || !homeTeam || !awayTeam}
-          style={{
-            ...primaryButtonStyle,
-            background: homeTeam && awayTeam ? 'var(--accent)' : 'var(--border)',
-            color: homeTeam && awayTeam ? '#000' : 'var(--muted)',
-            cursor: homeTeam && awayTeam ? 'pointer' : 'not-allowed',
-          }}>
-          {loading ? 'Running model...' : 'PREDICT OUTCOME ->'}
-        </button>
-        <button onClick={handleTeamRanking} disabled={rankingLoading || (!homeTeam && !awayTeam)}
-          style={{
-            ...secondaryButtonStyle,
-            opacity: homeTeam || awayTeam ? 1 : 0.55,
-            cursor: homeTeam || awayTeam ? 'pointer' : 'not-allowed',
-          }}>
-          {rankingLoading ? 'LOADING RANKINGS...' : 'TEAM RANKING'}
-        </button>
+      <div className="predict-workspace" style={predictWorkspaceStyle}>
+        <section style={configColumnStyle}>
+          <div style={cardStyle}>
+            <div style={sectionLabel}>Sport</div>
+            <div style={sportChoiceGridStyle}>
+              <button type="button" onClick={() => handleSportChange('nba')} style={sportChoiceButtonStyle(sport === 'nba')}>
+                <span style={sportChoiceTitleStyle}>NBA</span>
+                <span style={sportChoiceMetaStyle}>Basketball teams</span>
+              </button>
+              <button type="button" onClick={() => handleSportChange('college_football')} style={sportChoiceButtonStyle(sport === 'college_football')}>
+                <span style={sportChoiceTitleStyle}>College Football</span>
+                <span style={sportChoiceMetaStyle}>College football teams</span>
+              </button>
+            </div>
+          </div>
+
+          <div style={cardStyle}>
+            <div style={sectionHeaderStyle}>
+              <div>
+                <div style={sectionLabel}>Matchup</div>
+                <div style={{ color: 'var(--muted)', fontSize: 13 }}>Home advantage is applied to the home team.</div>
+              </div>
+              <div style={matchupStatusStyle(matchupReady)}>{matchupReady ? 'Ready' : 'Needs teams'}</div>
+            </div>
+
+            <div style={teamPickerGridStyle}>
+              <div>
+                <div style={fieldLabelStyle}>Home team</div>
+                <select value={homeTeam} onChange={e => { setHomeTeam(e.target.value); setResult(null); setCollegeRankings([]); setShowRankings(false) }}
+                  style={selectStyle}>
+                  <option value="">Select {sportLabel} team...</option>
+                  {currentTeams.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
+                {sport === 'nba' && homeTeam && TEAM_STATS[homeTeam] && (
+                  <div style={compactStatsStyle}>
+                    {statRow('Net Rating', TEAM_STATS[homeTeam].net.toFixed(1))}
+                    {statRow('Win %', (TEAM_STATS[homeTeam].w/82*100).toFixed(1) + '%')}
+                    {statRow('Pts/G', TEAM_STATS[homeTeam].pts.toFixed(1))}
+                    {statRow('FG%', (TEAM_STATS[homeTeam].fg*100).toFixed(1) + '%')}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div style={fieldLabelStyle}>Away team</div>
+                <select value={awayTeam} onChange={e => { setAwayTeam(e.target.value); setResult(null); setCollegeRankings([]); setShowRankings(false) }}
+                  style={selectStyle}>
+                  <option value="">Select {sportLabel} team...</option>
+                  {currentTeams.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
+                {sport === 'nba' && awayTeam && TEAM_STATS[awayTeam] && (
+                  <div style={compactStatsStyle}>
+                    {statRow('Net Rating', TEAM_STATS[awayTeam].net.toFixed(1))}
+                    {statRow('Win %', (TEAM_STATS[awayTeam].w/82*100).toFixed(1) + '%')}
+                    {statRow('Pts/G', TEAM_STATS[awayTeam].pts.toFixed(1))}
+                    {statRow('FG%', (TEAM_STATS[awayTeam].fg*100).toFixed(1) + '%')}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div style={cardStyle}>
+            <div style={sectionLabel}>Model context</div>
+            <div style={contextGridStyle}>
+              <div>
+                <div style={fieldLabelStyle}>Model</div>
+                <select value={modelType} onChange={e => { setModelType(e.target.value); setResult(null) }} style={selectStyle}>
+                  <option value="xgboost">XGBoost</option>
+                  <option value="combined">Combined ensemble</option>
+                </select>
+              </div>
+              {sport === 'nba' ? (
+                <>
+                  <div>
+                    <div style={fieldLabelStyle}>Rest days</div>
+                    <select value={restDays} onChange={e => setRestDays(Number(e.target.value))} style={selectStyle}>
+                      {[0,1,2,3,4,5].map(d => <option key={d} value={d}>{d} day{d !== 1 ? 's' : ''}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <div style={fieldLabelStyle}>Back-to-back</div>
+                    <select value={b2b} onChange={e => setB2b(Number(e.target.value))} style={selectStyle}>
+                      <option value={0}>No</option>
+                      <option value={1}>Yes</option>
+                    </select>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <label style={checkboxLabelStyle}>
+                    <input type="checkbox" checked={neutralSite} onChange={e => { setNeutralSite(e.target.checked); setResult(null) }} />
+                    Neutral site
+                  </label>
+                  <label style={checkboxLabelStyle}>
+                    <input type="checkbox" checked={conferenceGame} onChange={e => { setConferenceGame(e.target.checked); setResult(null) }} />
+                    Conference game
+                  </label>
+                </>
+              )}
+              <div>
+                <div style={fieldLabelStyle}>Pick filter</div>
+                <select value={pickThreshold} onChange={e => setPickThreshold(Number(e.target.value))} style={selectStyle}>
+                  {confidenceThresholds.map(threshold => (
+                    <option key={threshold} value={threshold}>
+                      {Math.round(threshold * 100)}% confidence
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div style={actionRowStyle}>
+            <button onClick={handlePredict} disabled={loading || !matchupReady}
+              style={{
+                ...primaryButtonStyle,
+                background: matchupReady ? 'var(--accent)' : 'var(--border)',
+                color: matchupReady ? '#05070a' : 'var(--muted)',
+                cursor: matchupReady ? 'pointer' : 'not-allowed',
+              }}>
+              {loading ? 'Running model...' : 'Predict outcome'}
+            </button>
+            <button onClick={handleTeamRanking} disabled={rankingLoading || (!homeTeam && !awayTeam)}
+              style={{
+                ...secondaryButtonStyle,
+                opacity: homeTeam || awayTeam ? 1 : 0.55,
+                cursor: homeTeam || awayTeam ? 'pointer' : 'not-allowed',
+              }}>
+              {rankingLoading ? 'Loading rankings...' : 'Team ranking'}
+            </button>
+          </div>
+        </section>
+
+        <aside className="predict-result-rail" style={resultRailStyle}>
+          <div className="predict-result-card" style={{ ...cardStyle, ...(result ? resultCardActiveStyle : null) }}>
+            <div style={sectionLabel}>Result</div>
+            {result ? (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, marginBottom: '1rem' }}>
+                  <div>
+                    <div style={winnerTitleStyle}>{result.predicted_winner} win</div>
+                    <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
+                      Confidence: <span style={{ color: result.confidence === 'High' ? 'var(--success)' : result.confidence === 'Medium' ? 'var(--accent)' : 'var(--muted)', fontWeight: 700 }}>{result.confidence}</span>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', textAlign: 'right' }}>
+                    Model v{result.model_version}<br />Saved
+                  </div>
+                </div>
+
+                <div style={{ marginBottom: '1rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 8, gap: 12 }}>
+                    <span style={{ fontWeight: 700 }}>{homeTeam}</span>
+                    <span>{homeProb}%</span>
+                  </div>
+                  <div style={{ height: 12, background: 'var(--surface)', borderRadius: 6, overflow: 'hidden', marginBottom: 8 }}>
+                    <div style={{ height: '100%', width: `${homeProb}%`, background: 'var(--accent)', borderRadius: 6, transition: 'width 0.6s ease' }} />
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: 13, gap: 12 }}>
+                    <span>{awayTeam}</span>
+                    <span>{awayProb}%</span>
+                  </div>
+                </div>
+
+                <div style={pickDecisionStyle(qualifiedPick)}>
+                  <div style={{ minWidth: 130 }}>
+                    <div style={sectionLabel}>Pick status</div>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: qualifiedPick ? 'var(--success)' : 'var(--muted)' }}>
+                      {qualifiedPick ? 'Qualified' : 'Below filter'}
+                    </div>
+                  </div>
+                  <div style={pickMetricStyle}>
+                    <span style={pickMetricLabelStyle}>Confidence</span>
+                    <strong>{confidencePct}%</strong>
+                  </div>
+                  <div style={pickMetricStyle}>
+                    <span style={pickMetricLabelStyle}>Backtest</span>
+                    <strong>{formatPercent(thresholdStats.accuracy)}</strong>
+                  </div>
+                  <div style={pickMetricStyle}>
+                    <span style={pickMetricLabelStyle}>Coverage</span>
+                    <strong>{formatPercent(thresholdStats.coverage)}</strong>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div style={emptyResultStyle}>
+                <div style={{ fontFamily: 'var(--font-display)', fontSize: 28, color: 'var(--text)' }}>No prediction yet</div>
+                <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 6 }}>Select a home team and away team, then run the model.</p>
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
 
       {showRankings && displayedRankings.length > 0 && (
-        <div className="fade-up" style={{ ...cardStyle, marginBottom: 24 }}>
-          <div style={{ ...sectionLabel, marginBottom: 12 }}>Team ranking</div>
+        <div className="fade-up" style={{ ...cardStyle, marginTop: 16, marginBottom: 16 }}>
+          <div style={sectionHeaderStyle}>
+            <div>
+              <div style={sectionLabel}>Team ranking</div>
+              <div style={{ color: 'var(--muted)', fontSize: 13 }}>Ranking context for selected teams.</div>
+            </div>
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
             {displayedRankings.map(({ teamName, rankings }) => (
               <div key={teamName} style={teamStatsCardStyle}>
@@ -378,68 +464,10 @@ export default function Predict() {
         </div>
       )}
 
-      {/* Result */}
       {result && (
-        <div className="fade-up" style={{ ...cardStyle, borderColor: 'var(--accent)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: '1.5rem' }}>
-            <div>
-              <div style={{ fontFamily: 'var(--font-display)', fontSize: 32, letterSpacing: 1, color: 'var(--accent)' }}>
-                {result.predicted_winner.toUpperCase()} WIN
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
-                Confidence: <span style={{
-                  color: result.confidence === 'High' ? 'var(--success)' : result.confidence === 'Medium' ? 'var(--accent)' : 'var(--muted)',
-                  fontWeight: 600
-                }}>{result.confidence}</span>
-              </div>
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--muted)', textAlign: 'right' }}>
-              Model v{result.model_version}<br />Saved to history
-            </div>
-          </div>
-
-          {/* Probability bar */}
-          <div style={{ marginBottom: '1rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 8 }}>
-              <span style={{ fontWeight: 600 }}>{homeTeam} (Home) — {homeProb}%</span>
-              <span style={{ color: 'var(--muted)' }}>{awayTeam} — {awayProb}%</span>
-            </div>
-            <div style={{ height: 12, background: 'var(--border)', borderRadius: 6, overflow: 'hidden' }}>
-              <div style={{
-                height: '100%', width: `${homeProb}%`,
-                background: 'var(--accent)', borderRadius: 6,
-                transition: 'width 0.6s ease'
-              }} />
-            </div>
-          </div>
-
-          <div style={pickDecisionStyle(qualifiedPick)}>
-            <div style={{ minWidth: 170 }}>
-              <div style={sectionLabel}>Pick status</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: qualifiedPick ? 'var(--success)' : 'var(--muted)' }}>
-                {qualifiedPick ? 'Qualified pick' : 'Below filter'}
-              </div>
-            </div>
-            <div style={pickMetricStyle}>
-              <span style={pickMetricLabelStyle}>Model confidence</span>
-              <strong>{confidencePct}%</strong>
-            </div>
-            <div style={pickMetricStyle}>
-              <span style={pickMetricLabelStyle}>Filter</span>
-              <strong>{Math.round(pickThreshold * 100)}%+</strong>
-            </div>
-            <div style={pickMetricStyle}>
-              <span style={pickMetricLabelStyle}>Backtest accuracy</span>
-              <strong>{formatPercent(thresholdStats.accuracy)}</strong>
-            </div>
-            <div style={pickMetricStyle}>
-              <span style={pickMetricLabelStyle}>Coverage</span>
-              <strong>{formatPercent(thresholdStats.coverage)}</strong>
-            </div>
-          </div>
-
+        <div className="fade-up" style={{ ...cardStyle, marginTop: 16 }}>
           {sport === 'college_football' && (
-            <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
+            <div style={{ marginBottom: '1.25rem' }}>
               <div style={{ ...sectionLabel, marginBottom: 12 }}>Game context</div>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', color: 'var(--muted)', fontSize: 13 }}>
                 <span>Sport: College Football</span>
@@ -450,7 +478,7 @@ export default function Predict() {
           )}
 
           {sport === 'college_football' && collegeFootballStats.length > 0 && (
-            <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
+            <div>
               <div style={{ ...sectionLabel, marginBottom: 12 }}>Team stats</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
                 {collegeFootballStats.map(team => (
@@ -473,7 +501,7 @@ export default function Predict() {
             </div>
           )}
 
-          {sport === 'nba' && <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
+          {sport === 'nba' && <div>
             <div style={{ ...sectionLabel, marginBottom: 12 }}>Output stats</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
               {matchupStats.map(team => (
@@ -616,24 +644,90 @@ const getTeamRank = (teamName, stat, direction = 'desc') => {
   return sortedTeams.findIndex(([name]) => name === teamName) + 1
 }
 
+const pageHeaderStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'flex-start',
+  gap: 18,
+  marginBottom: '1.5rem',
+  flexWrap: 'wrap',
+}
+
+const pageTitleStyle = {
+  fontFamily: 'var(--font-display)',
+  fontSize: 38,
+  lineHeight: 1,
+  color: 'var(--text)',
+}
+
+const pageSubtitleStyle = {
+  color: 'var(--muted)',
+  fontSize: 14,
+  marginTop: 8,
+}
+
+const activeSportStyle = {
+  minWidth: 180,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 2,
+  background: 'var(--card)',
+  border: '1px solid rgba(255,255,255,0.09)',
+  borderRadius: 8,
+  padding: '0.85rem 1rem',
+  fontSize: 14,
+}
+
+const predictWorkspaceStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) 360px',
+  gap: 16,
+  alignItems: 'start',
+}
+
+const configColumnStyle = {
+  display: 'grid',
+  gap: 16,
+  minWidth: 0,
+}
+
+const resultRailStyle = {
+  position: 'sticky',
+  top: 24,
+  minWidth: 0,
+}
+
 const cardStyle = {
-  background: 'var(--card)', border: '1px solid var(--border)',
-  borderRadius: 10, padding: '1.25rem',
+  background: 'var(--card)', border: '1px solid rgba(255,255,255,0.09)',
+  borderRadius: 8, padding: '1.25rem',
 }
 const sectionLabel = {
   fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase',
-  letterSpacing: 1, marginBottom: 8, fontWeight: 500,
+  letterSpacing: 1, marginBottom: 8, fontWeight: 800,
 }
 const selectStyle = {
   width: '100%', padding: '10px 12px', fontSize: 14,
-  background: 'var(--surface)', border: '1px solid var(--border)',
+  background: 'var(--surface)', border: '1px solid rgba(255,255,255,0.12)',
   borderRadius: 8, color: 'var(--text)', outline: 'none',
+}
+const sectionHeaderStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: 14,
+  alignItems: 'flex-start',
+  marginBottom: 14,
+  flexWrap: 'wrap',
+}
+const fieldLabelStyle = {
+  fontSize: 12,
+  color: 'var(--muted)',
+  fontWeight: 700,
+  marginBottom: 6,
 }
 const sportChoiceGridStyle = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
   gap: 12,
-  maxWidth: 560,
 }
 // Function: sportChoiceButtonStyle
 const sportChoiceButtonStyle = active => ({
@@ -664,33 +758,35 @@ const checkboxLabelStyle = {
   gap: 8,
   color: 'var(--text)',
   fontSize: 14,
+  minHeight: 42,
+  padding: '0 0.85rem',
+  background: 'var(--surface)',
+  border: '1px solid rgba(255,255,255,0.12)',
+  borderRadius: 8,
 }
 const actionRowStyle = {
   display: 'flex',
   flexWrap: 'wrap',
   gap: 12,
   alignItems: 'center',
-  marginBottom: 24,
 }
 const primaryButtonStyle = {
-  padding: '14px 40px',
+  padding: '14px 24px',
   fontSize: 15,
   fontWeight: 700,
   border: 'none',
   borderRadius: 8,
-  letterSpacing: 1,
   flex: '1 1 220px',
   minHeight: 48,
 }
 const secondaryButtonStyle = {
-  padding: '14px 28px',
+  padding: '14px 20px',
   fontSize: 15,
   fontWeight: 700,
   background: 'var(--surface)',
   color: 'var(--text)',
-  border: '1px solid var(--accent)',
+  border: '1px solid rgba(255,255,255,0.14)',
   borderRadius: 8,
-  letterSpacing: 1,
   flex: '1 1 180px',
   minHeight: 48,
 }
@@ -698,11 +794,53 @@ const teamPickerGridStyle = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
   gap: 16,
-  marginBottom: 24,
+}
+const contextGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+  gap: 12,
+  alignItems: 'end',
+}
+const compactStatsStyle = {
+  marginTop: 12,
+  background: 'rgba(255,255,255,0.03)',
+  border: '1px solid rgba(255,255,255,0.08)',
+  borderRadius: 8,
+  padding: '0.35rem 0.65rem',
+}
+// Function: matchupStatusStyle
+const matchupStatusStyle = ready => ({
+  color: ready ? 'var(--accent)' : 'var(--muted)',
+  background: ready ? 'rgba(230,237,243,0.10)' : 'rgba(255,255,255,0.04)',
+  border: `1px solid ${ready ? 'rgba(230,237,243,0.24)' : 'rgba(255,255,255,0.10)'}`,
+  borderRadius: 999,
+  padding: '4px 10px',
+  fontSize: 12,
+  fontWeight: 800,
+})
+const resultCardActiveStyle = {
+  borderColor: 'rgba(230,237,243,0.35)',
+}
+const winnerTitleStyle = {
+  fontFamily: 'var(--font-display)',
+  fontSize: 34,
+  lineHeight: 1,
+  color: 'var(--accent)',
+  textTransform: 'uppercase',
+}
+const emptyResultStyle = {
+  minHeight: 260,
+  display: 'flex',
+  flexDirection: 'column',
+  justifyContent: 'center',
+  border: '1px dashed rgba(255,255,255,0.14)',
+  borderRadius: 8,
+  padding: '1.25rem',
+  background: 'rgba(255,255,255,0.02)',
 }
 const teamStatsCardStyle = {
   background: 'var(--surface)',
-  border: '1px solid var(--border)',
+  border: '1px solid rgba(255,255,255,0.09)',
   borderRadius: 8,
   padding: '1rem',
 }
