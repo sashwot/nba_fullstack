@@ -18,6 +18,7 @@ from .train_model import (
     evaluate_season_backtests,
     load_data,
     print_metrics,
+    print_confusion_matrix,
     prediction_metrics,
     select_feature_cols,
     split_time_holdout,
@@ -110,6 +111,7 @@ def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE", plot_roc=Fal
 
     print(f"\n===== {label} =====")
     print_metrics("Combined", prediction_metrics(y, preds, probs))
+    print_confusion_matrix(y, preds, "Combined confusion matrix")
 
     if plot_roc:
         import matplotlib.pyplot as plt

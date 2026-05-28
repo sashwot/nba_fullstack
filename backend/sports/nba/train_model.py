@@ -11,7 +11,7 @@ import requests
 from requests import RequestException
 
 from sklearn.model_selection import TimeSeriesSplit, RandomizedSearchCV
-from sklearn.metrics import accuracy_score, brier_score_loss, roc_auc_score, log_loss, RocCurveDisplay
+from sklearn.metrics import accuracy_score, brier_score_loss, confusion_matrix, roc_auc_score, log_loss, RocCurveDisplay
 from sklearn.base import clone
 from xgboost import XGBClassifier
 
@@ -1456,6 +1456,26 @@ def print_metrics(label, metrics):
           f"ECE: {metrics['ece']:.4f}")
 
 
+def print_confusion_matrix(y, preds, label="Confusion matrix"):
+    matrix = confusion_matrix(y, preds, labels=[0, 1])
+    matrix_df = pd.DataFrame(
+        matrix,
+        index=["actual_away_win", "actual_home_win"],
+        columns=["pred_away_win", "pred_home_win"],
+    )
+    tn, fp, fn, tp = matrix.ravel()
+
+    away_recall = tn / (tn + fp) if (tn + fp) else float("nan")
+    home_recall = tp / (tp + fn) if (tp + fn) else float("nan")
+
+    print(f"\n{label} (target: 1 = home win, 0 = away win):")
+    print(matrix_df.to_string())
+    print(
+        f"Away-win recall: {away_recall:.3f} | "
+        f"Home-win recall: {home_recall:.3f}"
+    )
+
+
 def evaluate_model(model, X, y, plot_roc=False):
     preds = model.predict(X)
     probs = model.predict_proba(X)[:, 1]
@@ -1463,6 +1483,7 @@ def evaluate_model(model, X, y, plot_roc=False):
 
     print("\n===== MODEL PERFORMANCE =====")
     print_metrics("Model", metrics)
+    print_confusion_matrix(y, preds)
     calibration_bins, _ = calibration_summary(y, probs)
     print("\nCalibration bins:")
     print(calibration_bins.to_string(index=False, formatters={
