@@ -16,6 +16,7 @@ const PLATFORM_LABELS = {
   prime: 'Prime Video',
 }
 
+// Function: WatchPartyRoom
 export default function WatchPartyRoom() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -42,6 +43,7 @@ export default function WatchPartyRoom() {
   const sharingRef = useRef(false)
   const watchStateRef = useRef(watchState)
 
+  // Function: showToast
   const showToast = (message) => {
     setToast(message)
     setTimeout(() => setToast(''), 2500)
@@ -152,6 +154,7 @@ export default function WatchPartyRoom() {
     watchStateRef.current = watchState
   }, [watchState])
 
+  // Function: send
   const send = async () => {
     if (!chatInput.trim() || sending) return
     setSending(true)
@@ -166,28 +169,33 @@ export default function WatchPartyRoom() {
     }
   }
 
+  // Function: handleDelete
   const handleDelete = async () => {
     if (!window.confirm('Delete this party?')) return
     await deleteParty(id)
     navigate('/watchparty')
   }
 
+  // Function: copyCode
   const copyCode = () => {
     navigator.clipboard.writeText(party.invite_code).catch(() => {})
     showToast('Invite code copied')
   }
 
+  // Function: getInviteLink
   const getInviteLink = () => {
     const url = new URL('/watchparty/join', window.location.origin)
     url.searchParams.set('code', party.invite_code)
     return url.toString()
   }
 
+  // Function: copyInviteLink
   const copyInviteLink = async () => {
     await navigator.clipboard.writeText(getInviteLink()).catch(() => {})
     showToast('Invite link copied')
   }
 
+  // Function: shareInviteLink
   const shareInviteLink = async () => {
     const inviteLink = getInviteLink()
     const shareData = {
@@ -209,11 +217,13 @@ export default function WatchPartyRoom() {
     showToast('Invite link copied')
   }
 
+  // Function: formatTime
   const formatTime = (ts) => {
     const date = new Date(ts)
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   }
 
+  // Function: broadcastWatchSync
   const broadcastWatchSync = (playing) => {
     const nextState = {
       playing,
@@ -226,12 +236,14 @@ export default function WatchPartyRoom() {
     showToast(playing ? 'Watch status set to playing' : 'Watch status paused')
   }
 
+  // Function: sendSignal
   const sendSignal = (message) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(message))
     }
   }
 
+  // Function: getPeer
   const getPeer = (peerId) => {
     if (peersRef.current.has(peerId)) return peersRef.current.get(peerId)
 
@@ -266,17 +278,20 @@ export default function WatchPartyRoom() {
     return pc
   }
 
+  // Function: closePeer
   const closePeer = (peerId) => {
     const pc = peersRef.current.get(peerId)
     if (pc) pc.close()
     peersRef.current.delete(peerId)
   }
 
+  // Function: closeAllPeers
   const closeAllPeers = () => {
     peersRef.current.forEach(pc => pc.close())
     peersRef.current.clear()
   }
 
+  // Function: createOfferForPeer
   const createOfferForPeer = async (peerId) => {
     const pc = getPeer(peerId)
     const offer = await pc.createOffer()
@@ -284,6 +299,7 @@ export default function WatchPartyRoom() {
     sendSignal({ type: 'offer', target: peerId, sdp: pc.localDescription })
   }
 
+  // Function: startShare
   const startShare = async () => {
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -319,6 +335,7 @@ export default function WatchPartyRoom() {
     }
   }
 
+  // Function: stopShare
   const stopShare = (broadcast = true) => {
     localStreamRef.current?.getTracks().forEach(track => track.stop())
     micStreamRef.current?.getTracks().forEach(track => track.stop())

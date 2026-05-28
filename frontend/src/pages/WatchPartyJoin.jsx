@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getErrorMessage, joinParty } from '../api/client'
 import { Btn, Card, Input } from '../components/WatchPartyUI'
 
+// Function: WatchPartyJoin
 export default function WatchPartyJoin() {
   const [searchParams] = useSearchParams()
   const [code, setCode] = useState(() => (searchParams.get('code') || '').toUpperCase())
@@ -10,6 +11,7 @@ export default function WatchPartyJoin() {
   const [error, setError] = useState('')
   const navigate = useNavigate()
 
+  // Function: submit
   const submit = async (event) => {
     event.preventDefault()
     setLoading(true)

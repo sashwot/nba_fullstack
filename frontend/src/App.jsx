@@ -14,11 +14,13 @@ import WatchPartyJoin from './pages/WatchPartyJoin'
 import WatchPartyRoom from './pages/WatchPartyRoom'
 import Layout from './components/Layout'
 
+// Function: PrivateRoute
 function PrivateRoute({ children }) {
   const token = localStorage.getItem('token')
   return token ? children : <Navigate to="/login" replace />
 }
 
+// Function: App
 export default function App() {
   return (
     <BrowserRouter>

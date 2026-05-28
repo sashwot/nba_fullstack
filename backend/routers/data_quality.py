@@ -46,6 +46,7 @@ SPORT_ALIASES = {
 }
 
 
+# Function: _json_safe
 def _json_safe(value):
     if value is None:
         return None
@@ -65,6 +66,7 @@ def _json_safe(value):
     return value
 
 
+# Function: _records
 def _records(df):
     return [
         {str(column): _json_safe(value) for column, value in row.items()}
@@ -72,15 +74,18 @@ def _records(df):
     ]
 
 
+# Function: _series_to_dict
 def _series_to_dict(series):
     return {str(key): _json_safe(value) for key, value in series.to_dict().items()}
 
 
+# Function: _describe_to_dict
 def _describe_to_dict(df):
     summary = df.describe().reset_index().rename(columns={"index": "stat"})
     return _records(summary)
 
 
+# Function: get_data_quality
 @router.get("/{sport}")
 def get_data_quality(sport: str):
     sport_key = SPORT_ALIASES.get(sport)

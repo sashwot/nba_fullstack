@@ -7,6 +7,7 @@ from schemas.user import UserCreate, UserLogin, Token, UserResponse
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
+# Function: register
 @router.post("/register", response_model=Token, status_code=201)
 def register(payload: UserCreate, db: Session = Depends(get_db)):
     # Check duplicates
@@ -31,6 +32,7 @@ def register(payload: UserCreate, db: Session = Depends(get_db)):
         user         = UserResponse.model_validate(user)
     )
 
+# Function: login
 @router.post("/login", response_model=Token)
 def login(payload: UserLogin, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email).first()
@@ -46,6 +48,7 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
         user         = UserResponse.model_validate(user)
     )
 
+# Function: me
 @router.get("/me", response_model=UserResponse)
 def me(current_user: User = Depends(get_current_user)):
     return current_user

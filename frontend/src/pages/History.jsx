@@ -2,11 +2,13 @@ import { useState, useEffect } from 'react'
 import { getHistory, deletePrediction } from '../api/client'
 import toast from 'react-hot-toast'
 
+// Function: History
 export default function History() {
   const [data, setData]     = useState({ predictions: [], total: 0, page: 1, per_page: 10 })
   const [page, setPage]     = useState(1)
   const [loading, setLoading] = useState(true)
 
+  // Function: fetchHistory
   const fetchHistory = async (p) => {
     setLoading(true)
     try {
@@ -21,6 +23,7 @@ export default function History() {
 
   useEffect(() => { fetchHistory(page) }, [page])
 
+  // Function: handleDelete
   const handleDelete = async (id) => {
     try {
       await deletePrediction(id)
@@ -33,6 +36,7 @@ export default function History() {
 
   const totalPages = Math.ceil(data.total / data.per_page)
 
+  // Function: confColor
   const confColor = (c) =>
     c === 'High' ? 'var(--success)' : c === 'Medium' ? 'var(--accent)' : 'var(--muted)'
 
@@ -133,6 +137,7 @@ export default function History() {
   )
 }
 
+// Function: pageBtn
 const pageBtn = (disabled) => ({
   padding: '8px 16px', fontSize: 13,
   background: 'var(--card)', border: '1px solid var(--border)',

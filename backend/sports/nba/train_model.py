@@ -54,6 +54,7 @@ NBA_BOXSCORE_URLS = [
 ]
 
 
+# Function: recent_completed_seasons
 def recent_completed_seasons(count=3, current_year=None):
     current_year = current_year or pd.Timestamp.today().year
     return [
@@ -332,16 +333,19 @@ NBA_CDN_HEADERS = {
 }
 
 
+# Function: team_code
 def team_code(team: str) -> str:
     return TEAM_NAME_TO_CODE.get(team, team).upper()
 
 
+# Function: nba_season_label
 def nba_season_label(date_value) -> str:
     date = pd.Timestamp(date_value)
     end_year = date.year + 1 if date.month >= 10 else date.year
     return f"{end_year - 1}-{str(end_year)[-2:]}"
 
 
+# Function: team_market_info
 def team_market_info(team):
     return TEAM_MARKET_INFO.get(team_code(team), {
         "lat": np.nan,
@@ -351,6 +355,7 @@ def team_market_info(team):
     })
 
 
+# Function: haversine_miles
 def haversine_miles(team_a, team_b):
     info_a = team_market_info(team_a)
     info_b = team_market_info(team_b)
@@ -367,6 +372,7 @@ def haversine_miles(team_a, team_b):
     return float(3958.8 * 2 * np.arcsin(np.sqrt(a)))
 
 
+# Function: clean_nba_games
 def clean_nba_games(df: pd.DataFrame) -> pd.DataFrame:
     missing_cols = sorted(set(REQUIRED_COLUMNS) - set(df.columns))
     if missing_cols:
@@ -394,6 +400,7 @@ def clean_nba_games(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+# Function: stat_number
 def stat_number(stats, key):
     value = stats.get(key)
     if value in (None, ""):
@@ -405,6 +412,7 @@ def stat_number(stats, key):
         return np.nan
 
 
+# Function: parse_minutes_value
 def parse_minutes_value(value):
     if value in (None, ""):
         return np.nan
@@ -426,6 +434,7 @@ def parse_minutes_value(value):
         return np.nan
 
 
+# Function: boxscore_to_training_row
 def boxscore_to_training_row(box_game):
     home_team = box_game.get("homeTeam", {})
     away_team = box_game.get("awayTeam", {})
@@ -471,18 +480,22 @@ def boxscore_to_training_row(box_game):
     }
 
 
+# Function: season_code
 def season_code(season: str) -> str:
     return season.split("-")[0][-2:]
 
 
+# Function: game_id_for_regular_season
 def game_id_for_regular_season(season: str, game_number: int) -> str:
     return f"002{season_code(season)}{game_number:05d}"
 
 
+# Function: boxscore_cache_path
 def boxscore_cache_path(game_id):
     return BOXSCORE_CACHE_DIR / f"{game_id}.json"
 
 
+# Function: load_cached_boxscore
 def load_cached_boxscore(game_id):
     cache_path = boxscore_cache_path(game_id)
     if not cache_path.exists():
@@ -495,12 +508,14 @@ def load_cached_boxscore(game_id):
         return None
 
 
+# Function: save_cached_boxscore
 def save_cached_boxscore(game_id, payload):
     BOXSCORE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     with open(boxscore_cache_path(game_id), "w") as file:
         json.dump(payload, file)
 
 
+# Function: fetch_cdn_boxscore_payload
 def fetch_cdn_boxscore_payload(game_id, timeout=12, use_cache=True):
     if use_cache:
         cached_payload = load_cached_boxscore(game_id)
@@ -534,6 +549,7 @@ def fetch_cdn_boxscore_payload(game_id, timeout=12, use_cache=True):
     return None, f"error: {last_error}"
 
 
+# Function: fetch_cdn_training_row
 def fetch_cdn_training_row(season, game_number, timeout=12, use_cache=True):
     game_id = game_id_for_regular_season(season, game_number)
     payload, status = fetch_cdn_boxscore_payload(
@@ -547,6 +563,7 @@ def fetch_cdn_training_row(season, game_number, timeout=12, use_cache=True):
     return game_number, boxscore_to_training_row(payload.get("game", {})), status
 
 
+# Function: save_games_csv
 def save_games_csv(df):
     df = df.copy()
     df["date"] = pd.to_datetime(df["date"])
@@ -561,6 +578,7 @@ def save_games_csv(df):
     return df
 
 
+# Function: fetch_games_from_live_boxscores
 def fetch_games_from_live_boxscores(max_games=400, timeout=20):
     try:
         from nba_api.live.nba.endpoints import boxscore
@@ -612,6 +630,7 @@ def fetch_games_from_live_boxscores(max_games=400, timeout=20):
     return df
 
 
+# Function: fetch_games_from_cdn_boxscores
 def fetch_games_from_cdn_boxscores(
     seasons=DEFAULT_SEASONS,
     max_game_id=1300,
@@ -692,6 +711,7 @@ def fetch_games_from_cdn_boxscores(
     return df
 
 
+# Function: fetch_games_from_nba_api
 def fetch_games_from_nba_api(
     seasons=DEFAULT_SEASONS,
     season_types=("Regular Season",),
@@ -813,6 +833,7 @@ def fetch_games_from_nba_api(
     return save_games_csv(df)
 
 
+# Function: fetch_todays_completed_games
 def fetch_todays_completed_games(timeout=30):
     try:
         from nba_api.live.nba.endpoints import boxscore, scoreboard
@@ -855,6 +876,7 @@ def fetch_todays_completed_games(timeout=30):
     return pd.DataFrame(rows, columns=DATA_COLUMNS)
 
 
+# Function: add_todays_completed_games
 def add_todays_completed_games(df):
     todays_games = fetch_todays_completed_games()
     if todays_games.empty:
@@ -878,6 +900,7 @@ def add_todays_completed_games(df):
     return combined
 
 
+# Function: load_data
 def load_data(
     refresh_data=False,
     seasons=DEFAULT_SEASONS,
@@ -928,6 +951,7 @@ def load_data(
     return cleaned_df
 
 
+# Function: audit_nba_data
 def audit_nba_data(df, label="NBA data"):
     df = df.copy()
     print(f"\n===== {label.upper()} AUDIT =====")
@@ -987,6 +1011,7 @@ def audit_nba_data(df, label="NBA data"):
     print(f"Audit status: {'PASS' if issue_count == 0 else 'WARN'}")
 
 
+# Function: select_feature_cols
 def select_feature_cols(feature_df):
     active_cols = [column for column in ALWAYS_ON_FEATURE_COLS if column in feature_df.columns]
     enabled_advanced = []
@@ -1001,6 +1026,7 @@ def select_feature_cols(feature_df):
     return active_cols
 
 
+# Function: audit_feature_dataset
 def audit_feature_dataset(feature_df, feature_cols=None):
     feature_cols = feature_cols or select_feature_cols(feature_df)
     print("\n===== NBA FEATURE / LEAKAGE AUDIT =====")
@@ -1058,6 +1084,7 @@ def audit_feature_dataset(feature_df, feature_cols=None):
 # =====================================================
 
 
+# Function: add_target
 def add_target(df):
     """
     Target:
@@ -1072,12 +1099,14 @@ def add_target(df):
     return df
 
 
+# Function: safe_divide
 def safe_divide(numerator, denominator):
     numerator = pd.to_numeric(numerator, errors="coerce")
     denominator = pd.to_numeric(denominator, errors="coerce")
     return numerator.div(denominator.replace(0, np.nan))
 
 
+# Function: has_boxscore_advanced_stats
 def has_boxscore_advanced_stats(df):
     available_columns = [column for column in OPTIONAL_NUMERIC_COLUMNS if column in df.columns]
     if len(available_columns) != len(OPTIONAL_NUMERIC_COLUMNS):
@@ -1086,6 +1115,7 @@ def has_boxscore_advanced_stats(df):
     return bool(df[available_columns].notna().any(axis=1).any())
 
 
+# Function: add_game_advanced_stats
 def add_game_advanced_stats(df):
     df = df.copy()
 
@@ -1129,14 +1159,17 @@ def add_game_advanced_stats(df):
 
 
 
+# Function: prior_rolling_mean
 def prior_rolling_mean(series, window, min_periods=None):
     return series.shift(1).rolling(window, min_periods=min_periods or window).mean()
 
 
+# Function: prior_rolling_std
 def prior_rolling_std(series, window, min_periods=5):
     return series.shift(1).rolling(window, min_periods=min_periods).std()
 
 
+# Function: build_team_game_history
 def build_team_game_history(df):
     rows = []
     for game_index, row in df.iterrows():
@@ -1172,6 +1205,7 @@ def build_team_game_history(df):
     return pd.DataFrame(rows).sort_values(["team", "date", "game_index"]).reset_index(drop=True)
 
 
+# Function: add_schedule_context_to_team_history
 def add_schedule_context_to_team_history(team_games):
     context_rows = []
 
@@ -1247,6 +1281,7 @@ def add_schedule_context_to_team_history(team_games):
     return team_games.merge(pd.DataFrame(context_rows), on=["game_index", "team"], how="left")
 
 
+# Function: add_rolling_features
 def add_rolling_features(df, window=5):
     """
     Rolling features are built from each team's complete prior game history.
@@ -1362,6 +1397,7 @@ def add_rolling_features(df, window=5):
 
 
 
+# Function: add_winrate_features
 def add_winrate_features(df, window=10):
     """
     Rolling team win percentages.
@@ -1389,6 +1425,7 @@ def add_winrate_features(df, window=10):
 
 
 
+# Function: add_rest_days
 def add_rest_days(df):
     """
     Back-to-back games matter heavily in NBA prediction.
@@ -1428,6 +1465,7 @@ def add_rest_days(df):
     return df
 
 
+# Function: add_matchup_features
 def add_matchup_features(df):
     df["home_point_diff_last5"] = df["home_points_last5"] - df["home_allowed_last5"]
     df["away_point_diff_last5"] = df["away_points_last5"] - df["away_allowed_last5"]
@@ -1471,6 +1509,7 @@ def add_matchup_features(df):
     return df
 
 
+# Function: add_season_timing_features
 def add_season_timing_features(df):
     df = df.copy()
     seasons = df["date"].map(nba_season_label)
@@ -1492,6 +1531,7 @@ def add_season_timing_features(df):
 # =====================================================
 
 
+# Function: add_elo_ratings
 def add_elo_ratings(df, k=20, initial_rating=1500):
     ratings = {}
 
@@ -1531,6 +1571,7 @@ def add_elo_ratings(df, k=20, initial_rating=1500):
     return df
 
 
+# Function: calculate_latest_elo_ratings
 def calculate_latest_elo_ratings(df, k=20, initial_rating=1500):
     ratings = {}
 
@@ -1556,6 +1597,7 @@ def calculate_latest_elo_ratings(df, k=20, initial_rating=1500):
 # =====================================================
 
 
+# Function: build_feature_dataset
 def build_feature_dataset(df, feature_cols=None):
     original_rows = len(df)
 
@@ -1582,6 +1624,7 @@ def build_feature_dataset(df, feature_cols=None):
     return df
 
 
+# Function: transform_nba_training_data
 def transform_nba_training_data(df):
     dataset = build_feature_dataset(df)
     feature_cols = select_feature_cols(dataset)
@@ -1590,6 +1633,7 @@ def transform_nba_training_data(df):
     return X, y, feature_cols
 
 
+# Function: transform_nba_prediction_features
 def transform_nba_prediction_features(df, home_team, away_team, feature_cols=None):
     df = clean_nba_games(df)
     if df.empty:
@@ -1649,6 +1693,7 @@ def transform_nba_prediction_features(df, home_team, away_team, feature_cols=Non
 prepare_dataset = transform_nba_training_data
 
 
+# Function: split_train_validation_test
 def split_train_validation_test(X, y, train_size=0.70, validation_size=0.15):
     if train_size <= 0 or validation_size <= 0 or train_size + validation_size >= 1:
         raise ValueError("train_size and validation_size must leave a non-empty test split.")
@@ -1673,6 +1718,7 @@ def split_train_validation_test(X, y, train_size=0.70, validation_size=0.15):
     )
 
 
+# Function: split_time_holdout
 def split_time_holdout(X, y, test_size=0.2):
     split_index = int(len(X) * (1 - test_size))
 
@@ -1695,6 +1741,7 @@ def split_time_holdout(X, y, test_size=0.2):
 # =====================================================
 
 
+# Function: build_feature_selection_model
 def build_feature_selection_model(random_state=42):
     return XGBClassifier(
         objective="binary:logistic",
@@ -1714,6 +1761,7 @@ def build_feature_selection_model(random_state=42):
     )
 
 
+# Function: rank_features_by_backtest_importance
 def rank_features_by_backtest_importance(X, y, n_splits=4):
     n_splits = min(n_splits, len(X) - 1)
     if n_splits < 2:
@@ -1743,6 +1791,7 @@ def rank_features_by_backtest_importance(X, y, n_splits=4):
     return (importances / fitted_folds).sort_values(ascending=False)
 
 
+# Function: feature_candidate_sizes
 def feature_candidate_sizes(total_features):
     sizes = [
         size for size in FEATURE_SELECTION_CANDIDATE_SIZES
@@ -1752,6 +1801,7 @@ def feature_candidate_sizes(total_features):
     return sorted(set(sizes))
 
 
+# Function: selected_columns_for_size
 def selected_columns_for_size(ranked_features, size, required_cols=None):
     required_cols = [
         column for column in (required_cols or [])
@@ -1769,6 +1819,7 @@ def selected_columns_for_size(ranked_features, size, required_cols=None):
     return selected
 
 
+# Function: select_features_by_validation
 def select_features_by_validation(X_train, y_train, X_val, y_val, required_cols=None):
     required_cols = required_cols or FEATURE_SELECTION_REQUIRED_COLS
     print("\n===== FEATURE SELECTION =====")
@@ -1840,6 +1891,7 @@ def select_features_by_validation(X_train, y_train, X_val, y_val, required_cols=
 # =====================================================
 
 
+# Function: train_model
 def train_model(X, y, full_search=False):
     if len(X) < 6:
         raise ValueError(
@@ -1915,6 +1967,7 @@ def train_model(X, y, full_search=False):
 # =====================================================
 
 
+# Function: calibration_summary
 def calibration_summary(y, probs, n_bins=10):
     bins = pd.DataFrame({"actual": y.to_numpy(), "prob": probs})
     bins["bin"] = pd.cut(bins["prob"], bins=np.linspace(0, 1, n_bins + 1), include_lowest=True)
@@ -1929,6 +1982,7 @@ def calibration_summary(y, probs, n_bins=10):
     return grouped, ece
 
 
+# Function: prediction_metrics
 def prediction_metrics(y, preds, probs):
     metrics = {
         "accuracy": accuracy_score(y, preds),
@@ -1940,6 +1994,7 @@ def prediction_metrics(y, preds, probs):
     return metrics
 
 
+# Function: print_metrics
 def print_metrics(label, metrics):
     print(f"{label:<18} Accuracy: {metrics['accuracy']:.4f}  "
           f"ROC-AUC: {metrics['roc_auc']:.4f}  "
@@ -1948,6 +2003,7 @@ def print_metrics(label, metrics):
           f"ECE: {metrics['ece']:.4f}")
 
 
+# Function: print_confusion_matrix
 def print_confusion_matrix(y, preds, label="Confusion matrix"):
     matrix = confusion_matrix(y, preds, labels=[0, 1])
     matrix_df = pd.DataFrame(
@@ -1968,6 +2024,7 @@ def print_confusion_matrix(y, preds, label="Confusion matrix"):
     )
 
 
+# Function: confidence_filtered_summary
 def confidence_filtered_summary(y, probs, thresholds=None):
     thresholds = thresholds or [0.50, 0.55, 0.60, 0.65, 0.70, 0.75]
     y_values = y.to_numpy() if hasattr(y, "to_numpy") else np.asarray(y)
@@ -1997,6 +2054,7 @@ def confidence_filtered_summary(y, probs, thresholds=None):
     return pd.DataFrame(rows)
 
 
+# Function: print_confidence_filtered_evaluation
 def print_confidence_filtered_evaluation(y, probs, label="Confidence-filtered picks"):
     summary = confidence_filtered_summary(y, probs)
     print(f"\n{label}:")
@@ -2024,6 +2082,7 @@ def print_confidence_filtered_evaluation(y, probs, label="Confidence-filtered pi
         )
 
 
+# Function: evaluate_model
 def evaluate_model(model, X, y, plot_roc=False):
     preds = model.predict(X)
     probs = model.predict_proba(X)[:, 1]
@@ -2050,12 +2109,14 @@ def evaluate_model(model, X, y, plot_roc=False):
         plt.show()
 
 
+# Function: evaluate_split
 def evaluate_split(model, X, y, label):
     print(f"\n===== {label} =====")
     print(f"Rows: {len(X)}")
     evaluate_model(model, X, y)
 
 
+# Function: evaluate_time_holdout
 def evaluate_time_holdout(best_model, X_train, X_test, y_train, y_test, refit=True):
     holdout_model = clone(best_model) if refit else best_model
     if refit:
@@ -2069,6 +2130,7 @@ def evaluate_time_holdout(best_model, X_train, X_test, y_train, y_test, refit=Tr
     return holdout_model
 
 
+# Function: evaluate_baselines
 def evaluate_baselines(X_train, X_test, y_train, y_test):
     home_prob = float(y_train.mean())
     home_probs = np.full(len(y_test), home_prob)
@@ -2083,6 +2145,7 @@ def evaluate_baselines(X_train, X_test, y_train, y_test):
     print_metrics("Elo favorite", prediction_metrics(y_test, elo_preds, elo_probs))
 
 
+# Function: evaluate_season_backtests
 def evaluate_season_backtests(model_template, feature_df, feature_cols=None):
     feature_cols = feature_cols or select_feature_cols(feature_df)
     seasons = sorted(feature_df["season"].unique())
@@ -2156,6 +2219,7 @@ def evaluate_season_backtests(model_template, feature_df, feature_cols=None):
 # =====================================================
 
 
+# Function: save_model
 def save_model(model, feature_cols):
     model_path = MODEL_DIR / "xgb_model.pkl"
     features_path = MODEL_DIR / "feature_cols.pkl"
@@ -2184,6 +2248,7 @@ def save_model(model, feature_cols):
 # =====================================================
 
 
+# Function: parse_args
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Fetch NBA game data, train the prediction model, and save it."
@@ -2238,6 +2303,7 @@ def parse_args():
     return parser.parse_args()
 
 
+# Function: main
 def main():
     args = parse_args()
 

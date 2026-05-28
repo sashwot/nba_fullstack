@@ -20,10 +20,12 @@ class User(Base):
     watch_parties = relationship("WatchParty", secondary="watch_party_members", back_populates="members")
     watch_messages = relationship("WatchMessage", back_populates="user")
 
+    # Function: name
     @property
     def name(self) -> str:
         return self.username
 
+    # Function: avatar_color
     @property
     def avatar_color(self) -> str:
         colors = ["#E24B4A", "#185FA5", "#1D9E75", "#534AB7", "#854F0B", "#993556", "#3B6D11", "#BA7517"]

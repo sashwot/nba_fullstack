@@ -9,6 +9,7 @@ const MODEL_ACCURACY = [
   { name: 'Combined RF + XGB + NN', version: 'combined-v1', accuracy: '87.5%', color: 'var(--accent)' },
 ]
 
+// Function: Dashboard
 export default function Dashboard() {
   const { user }          = useAuthStore()
   const [stats, setStats] = useState(null)
@@ -155,11 +156,13 @@ export default function Dashboard() {
   )
 }
 
+// Function: shortTeamName
 function shortTeamName(teamName) {
   const parts = teamName.split(' ')
   return parts.length > 1 ? parts.slice(-2).join(' ') : teamName
 }
 
+// Function: ProbabilityTooltip
 function ProbabilityTooltip({ active, payload }) {
   if (!active || !payload?.length) return null
 
@@ -243,6 +246,7 @@ const legendItemStyle = {
   fontSize: 12,
 }
 
+// Function: legendDotStyle
 const legendDotStyle = color => ({
   width: 9,
   height: 9,

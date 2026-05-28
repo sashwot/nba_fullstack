@@ -42,6 +42,7 @@ CRITICAL_COLUMNS = REQUIRED_COLUMNS
 DUPLICATE_COLUMNS = ["date", "home_team", "away_team"]
 
 
+# Function: load_nba_games
 def load_nba_games():
     df = pd.read_csv(DATA_PATH)
 
@@ -54,6 +55,7 @@ def load_nba_games():
 
     df["date"] = pd.to_datetime(df["date"])
     return df.sort_values("date").reset_index(drop=True)
+# Function: data_check
 def data_check(verbose=True):
     df = load_nba_games()
     shape = df.shape
@@ -75,6 +77,7 @@ def data_check(verbose=True):
     return df
 
 
+# Function: clean_dataframe
 def clean_dataframe(df, threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO):
     df = df.copy()
     total_rows = len(df)
@@ -137,6 +140,7 @@ def clean_dataframe(df, threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO):
     return df, report
 
 
+# Function: save_cleaned_data
 def save_cleaned_data(df):
     CLEAN_DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
     save_df = df.copy()
@@ -144,6 +148,7 @@ def save_cleaned_data(df):
     save_df.to_csv(CLEAN_DATA_PATH, index=False)
 
 
+# Function: clean_data
 def clean_data(threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO, verbose=True, return_report=False, save=True):
     checked_df = data_check(verbose=verbose)
     df, report = clean_dataframe(checked_df, threshold_ratio=threshold_ratio)
@@ -165,6 +170,7 @@ def clean_data(threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO, verbose=True, retu
     return df
 
 
+# Function: load_cleaned_data
 def load_cleaned_data(refresh=False):
     if refresh or not CLEAN_DATA_PATH.exists():
         return clean_data(verbose=False, save=True)

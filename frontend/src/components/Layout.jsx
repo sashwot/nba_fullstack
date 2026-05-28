@@ -11,10 +11,12 @@ const NAV = [
   { to: '/watchparty', icon: '◉', label: 'WatchParty' },
 ]
 
+// Function: Layout
 export default function Layout() {
   const { user, logout } = useAuthStore()
   const navigate = useNavigate()
 
+  // Function: handleLogout
   const handleLogout = () => {
     logout()
     toast.success('Logged out')

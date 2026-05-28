@@ -98,6 +98,7 @@ const confidenceBacktests = {
   },
 }
 
+// Function: Predict
 export default function Predict() {
   const [sport, setSport] = useState('nba')
   const [homeTeam, setHomeTeam] = useState('')
@@ -118,6 +119,7 @@ export default function Predict() {
   const sportLabel = sport === 'nba' ? 'NBA' : 'College Football'
   const thresholdStats = getConfidenceThresholdStats(sport, modelType, pickThreshold)
 
+  // Function: handleSportChange
   const handleSportChange = value => {
     setSport(value)
     setHomeTeam('')
@@ -127,6 +129,7 @@ export default function Predict() {
     setShowRankings(false)
   }
 
+  // Function: buildPayload
   const buildPayload = () => {
     if (sport === 'college_football') {
       return {
@@ -164,6 +167,7 @@ export default function Predict() {
     }
   }
 
+  // Function: handlePredict
   const handlePredict = async () => {
     if (!homeTeam || !awayTeam) return toast.error('Select both teams')
     if (homeTeam === awayTeam)  return toast.error('Teams must be different')
@@ -183,6 +187,7 @@ export default function Predict() {
     }
   }
 
+  // Function: handleTeamRanking
   const handleTeamRanking = async () => {
     if (!homeTeam && !awayTeam) return toast.error('Select at least one team')
     if (sport === 'college_football') {
@@ -495,6 +500,7 @@ export default function Predict() {
   )
 }
 
+// Function: buildTeamStatOutput
 const buildTeamStatOutput = teamName => {
   const stats = TEAM_STATS[teamName]
   return {
@@ -572,22 +578,27 @@ const collegeFootballRankingItems = [
   { label: 'Elo', key: 'elo', format: value => value.toFixed(0) },
 ]
 
+// Function: formatCollegeValue
 const formatCollegeValue = (value, format) => {
   if (value === null || value === undefined || Number.isNaN(value)) return 'N/A'
   return format ? format(value) : value
 }
 
+// Function: formatRankingValue
 const formatRankingValue = (value, format) => {
   if (value === null || value === undefined || Number.isNaN(value)) return 'N/A'
   return format ? format(value) : `#${value}`
 }
 
+// Function: getConfidenceThresholdStats
 const getConfidenceThresholdStats = (sport, modelType, threshold) => (
   confidenceBacktests[sport]?.[modelType]?.[threshold] || { accuracy: 0, coverage: 0 }
 )
 
+// Function: formatPercent
 const formatPercent = value => `${(value * 100).toFixed(1)}%`
 
+// Function: buildTeamRankings
 const buildTeamRankings = teamName => (
   Object.entries(rankingRules).reduce((rankings, [key, rule]) => {
     rankings[key] = getTeamRank(teamName, rule.stat, rule.direction)
@@ -595,6 +606,7 @@ const buildTeamRankings = teamName => (
   }, {})
 )
 
+// Function: getTeamRank
 const getTeamRank = (teamName, stat, direction = 'desc') => {
   const sortedTeams = Object.entries(TEAM_STATS).sort(([, a], [, b]) => {
     const diff = a[stat] - b[stat]
@@ -623,6 +635,7 @@ const sportChoiceGridStyle = {
   gap: 12,
   maxWidth: 560,
 }
+// Function: sportChoiceButtonStyle
 const sportChoiceButtonStyle = active => ({
   display: 'flex',
   flexDirection: 'column',
@@ -705,6 +718,7 @@ const statTileStyle = {
   padding: '8px 10px',
   minHeight: 58,
 }
+// Function: pickDecisionStyle
 const pickDecisionStyle = qualified => ({
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
@@ -745,6 +759,7 @@ const rankingRowStyle = {
   borderBottom: '1px solid var(--border2)',
   fontSize: 13,
 }
+// Function: statRow
 const statRow = (label, value) => (
   <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: '1px solid var(--border)', fontSize: 13 }}>
     <span style={{ color: 'var(--muted)' }}>{label}</span>

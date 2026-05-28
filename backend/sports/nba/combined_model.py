@@ -34,6 +34,7 @@ COMBINED_SCHEMA_PATH = MODEL_DIR / "combined_schema.json"
 FEATURE_COLS_PATH = MODEL_DIR / "feature_cols.pkl"
 
 
+# Function: build_base_models
 def build_base_models():
     return {
         "random_forest": RandomForestClassifier(
@@ -72,6 +73,7 @@ def build_base_models():
     }
 
 
+# Function: build_combined_model
 def build_combined_model():
     base_models = build_base_models()
     final_estimator = LogisticRegression(
@@ -91,6 +93,7 @@ def build_combined_model():
     )
 
 
+# Function: train_combined_model
 def train_combined_model(X, y):
     if len(X) < 6:
         raise ValueError(
@@ -108,6 +111,7 @@ def train_combined_model(X, y):
     return model
 
 
+# Function: evaluate_model
 def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE", plot_roc=False):
     preds = model.predict(X)
     probs = model.predict_proba(X)[:, 1]
@@ -126,6 +130,7 @@ def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE", plot_roc=Fal
         plt.show()
 
 
+# Function: evaluate_time_holdout
 def evaluate_time_holdout(model, X_train, X_test, y_train, y_test):
     holdout_model = clone(model)
     holdout_model.fit(X_train, y_train)
@@ -133,6 +138,7 @@ def evaluate_time_holdout(model, X_train, X_test, y_train, y_test):
     return holdout_model
 
 
+# Function: evaluate_base_models
 def evaluate_base_models(X_train, X_test, y_train, y_test):
     print("\n===== BASE MODEL PERFORMANCE =====")
     for label, estimator in build_base_models().items():
@@ -143,6 +149,7 @@ def evaluate_base_models(X_train, X_test, y_train, y_test):
         print_metrics(label, prediction_metrics(y_test, preds, probs))
 
 
+# Function: save_combined_model
 def save_combined_model(model, feature_cols):
     schema = {
         "version": "stacked-v1",
@@ -166,6 +173,7 @@ def save_combined_model(model, feature_cols):
     print(f"Saved schema to: {COMBINED_SCHEMA_PATH}")
 
 
+# Function: load_combined_artifacts
 def load_combined_artifacts():
     if not COMBINED_MODEL_PATH.exists():
         raise FileNotFoundError(
@@ -182,11 +190,13 @@ def load_combined_artifacts():
     return model, feature_cols, schema
 
 
+# Function: build_prediction_features
 def build_prediction_features(home_team, away_team, feature_cols):
     df = load_data(include_today=False)
     return transform_nba_prediction_features(df, home_team, away_team, feature_cols)
 
 
+# Function: predict_game
 def predict_game(home_team, away_team):
     model, feature_cols, schema = load_combined_artifacts()
     input_df = build_prediction_features(home_team, away_team, feature_cols)
@@ -207,6 +217,7 @@ def predict_game(home_team, away_team):
     }
 
 
+# Function: parse_args
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Train a stacked NBA model using Random Forest, XGBoost, and Logistic Regression."
@@ -245,6 +256,7 @@ def parse_args():
     return parser.parse_args()
 
 
+# Function: main
 def main():
     args = parse_args()
 

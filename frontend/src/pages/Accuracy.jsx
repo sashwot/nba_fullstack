@@ -64,8 +64,10 @@ const MODEL_OPTIONS = {
   },
 }
 
+// Function: formatMetric
 const formatMetric = value => typeof value === 'number' ? value.toFixed(4) : value
 
+// Function: Accuracy
 export default function Accuracy() {
   const [selectedModel, setSelectedModel] = useState('xgboost')
   const metrics = MODEL_OPTIONS[selectedModel]
@@ -184,6 +186,7 @@ export default function Accuracy() {
   )
 }
 
+// Function: MatrixRow
 function MatrixRow({ row }) {
   return (
     <>

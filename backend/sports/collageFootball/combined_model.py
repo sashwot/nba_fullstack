@@ -44,6 +44,7 @@ COMBINED_MODEL_PATH = MODEL_DIR / "combined_model.pkl"
 COMBINED_SCHEMA_PATH = MODEL_DIR / "combined_schema.json"
 
 
+# Function: build_combined_model
 def build_combined_model():
     random_forest = RandomForestClassifier(
         n_estimators=300,
@@ -93,6 +94,7 @@ def build_combined_model():
     )
 
 
+# Function: train_combined_model
 def train_combined_model(X, y):
     if len(X) < 6:
         raise ValueError(f"Need at least 6 trainable rows for combined model training; got {len(X)}.")
@@ -103,6 +105,7 @@ def train_combined_model(X, y):
     return model
 
 
+# Function: evaluate_model
 def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE"):
     preds = model.predict(X)
     probs = model.predict_proba(X)[:, 1]
@@ -114,6 +117,7 @@ def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE"):
     print_confidence_filtered_evaluation(y, probs, "Combined confidence-filtered picks")
 
 
+# Function: evaluate_time_holdout
 def evaluate_time_holdout(model, X_train, X_test, y_train, y_test):
     holdout_model = clone(model)
     holdout_model.fit(X_train, y_train)
@@ -121,6 +125,7 @@ def evaluate_time_holdout(model, X_train, X_test, y_train, y_test):
     return holdout_model
 
 
+# Function: save_combined_model
 def save_combined_model(model, feature_cols):
     schema = {
         "version": "combined-v1",
@@ -137,6 +142,7 @@ def save_combined_model(model, feature_cols):
         json.dump(schema, file, indent=2)
 
 
+# Function: load_combined_artifacts
 def load_combined_artifacts():
     if not COMBINED_MODEL_PATH.exists():
         raise FileNotFoundError(
@@ -150,6 +156,7 @@ def load_combined_artifacts():
     return model, feature_cols, schema
 
 
+# Function: build_prediction_features
 def build_prediction_features(home_team, away_team, feature_cols, neutral_site=False, conference_game=False):
     df = load_data(refresh_data=False)
     if df.empty:
@@ -164,6 +171,7 @@ def build_prediction_features(home_team, away_team, feature_cols, neutral_site=F
     )
 
 
+# Function: predict_game
 def predict_game(home_team, away_team, neutral_site=False, conference_game=False):
     model, feature_cols, schema = load_combined_artifacts()
     df = load_data(refresh_data=False)
@@ -193,6 +201,7 @@ def predict_game(home_team, away_team, neutral_site=False, conference_game=False
     }
 
 
+# Function: parse_args
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Train a combined college football model using Random Forest, XGBoost, and Neural Network."
@@ -213,6 +222,7 @@ def parse_args():
     return parser.parse_args()
 
 
+# Function: main
 def main():
     args = parse_args()
     df = load_data(

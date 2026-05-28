@@ -71,12 +71,14 @@ MISSING_FLAG_COLUMNS = {
 }
 
 
+# Function: load_data
 def load_data():
     df = pd.read_csv(DATA_PATH)
     df["startDate"] = pd.to_datetime(df["startDate"])
     return df
 
 
+# Function: data_check
 def data_check(verbose=True):
     df = load_data()
     shape = df.shape
@@ -98,6 +100,7 @@ def data_check(verbose=True):
     return df
 
 
+# Function: _as_bool
 def _as_bool(value) -> bool:
     if isinstance(value, bool):
         return value
@@ -106,6 +109,7 @@ def _as_bool(value) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "y"}
 
 
+# Function: clean_dataframe
 def clean_dataframe(df, threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO):
     df = df.copy()
     total_rows = len(df)
@@ -173,11 +177,13 @@ def clean_dataframe(df, threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO):
     return df, report
 
 
+# Function: save_cleaned_data
 def save_cleaned_data(df):
     CLEAN_DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(CLEAN_DATA_PATH, index=False)
 
 
+# Function: clean_data
 def clean_data(threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO, verbose=True, return_report=False, save=True):
     checked_df = data_check(verbose=verbose)
     df, report = clean_dataframe(checked_df, threshold_ratio=threshold_ratio)
@@ -201,6 +207,7 @@ def clean_data(threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO, verbose=True, retu
     return df
 
 
+# Function: load_cleaned_data
 def load_cleaned_data(refresh=False):
     if refresh or not CLEAN_DATA_PATH.exists():
         return clean_data(verbose=False, save=True)

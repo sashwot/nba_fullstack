@@ -18,6 +18,7 @@ const PLATFORMS = [
   { id: 'prime', label: 'Prime Video', sub: 'Amazon sports', icon: '🛒', color: '#f0b45b' },
 ]
 
+// Function: WatchPartyCreate
 export default function WatchPartyCreate() {
   const [name, setName] = useState('')
   const [sport, setSport] = useState('basketball')
@@ -26,6 +27,7 @@ export default function WatchPartyCreate() {
   const [error, setError] = useState('')
   const navigate = useNavigate()
 
+  // Function: submit
   const submit = async (event) => {
     event.preventDefault()
     if (!platform) {

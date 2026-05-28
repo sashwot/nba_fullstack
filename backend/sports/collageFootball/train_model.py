@@ -87,6 +87,7 @@ FEATURE_COLS = [
 ]
 
 
+# Function: _as_bool
 def _as_bool(value) -> bool:
     if isinstance(value, bool):
         return value
@@ -95,6 +96,7 @@ def _as_bool(value) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "y"}
 
 
+# Function: _conference_name
 def _conference_name(team):
     conferences = team.get("conferences") or []
     if not conferences:
@@ -102,15 +104,18 @@ def _conference_name(team):
     return conferences[0].get("conferenceName")
 
 
+# Function: _team_name
 def _team_name(team):
     names = team.get("names") or {}
     return names.get("short") or names.get("full") or names.get("seo")
 
 
+# Function: _score
 def _score(value):
     return pd.to_numeric(value, errors="coerce")
 
 
+# Function: _ncaa_game_to_training_row
 def _ncaa_game_to_training_row(game_payload, season, week):
     game = game_payload.get("game", game_payload)
     if str(game.get("gameState", "")).lower() not in {"final", "game over"}:
@@ -160,10 +165,12 @@ def _ncaa_game_to_training_row(game_payload, season, week):
     }
 
 
+# Function: _ncaa_week_path
 def _ncaa_week_path(week) -> str:
     return f"{week:02d}" if isinstance(week, int) else str(week)
 
 
+# Function: fetch_games_from_ncaa_api
 def fetch_games_from_ncaa_api(years=None, weeks=None, sleep_seconds=0.25) -> pd.DataFrame:
     weeks = weeks or [*range(1, 17), "P"]
     rows = []
@@ -183,6 +190,7 @@ def fetch_games_from_ncaa_api(years=None, weeks=None, sleep_seconds=0.25) -> pd.
     return pd.DataFrame(rows)
 
 
+# Function: fetch_games
 def fetch_games(years=None, api_key=None, sleep_seconds=1, source="cfbd") -> pd.DataFrame:
     if source == "ncaa":
         return fetch_games_from_ncaa_api(years=years, sleep_seconds=sleep_seconds)
@@ -206,6 +214,7 @@ def fetch_games(years=None, api_key=None, sleep_seconds=1, source="cfbd") -> pd.
     return pd.DataFrame(rows)
 
 
+# Function: clean_college_football_games
 def clean_college_football_games(df: pd.DataFrame, fbs_only=True) -> pd.DataFrame:
     df, _ = clean_college_football_dataframe(df)
     if fbs_only:
@@ -219,6 +228,7 @@ def clean_college_football_games(df: pd.DataFrame, fbs_only=True) -> pd.DataFram
 normalize_games = clean_college_football_games
 
 
+# Function: load_data
 def load_data(refresh_data=False, years=None, fbs_only=True, source="cfbd") -> pd.DataFrame:
     if refresh_data:
         df = fetch_games(years=years, source=source)
@@ -243,26 +253,32 @@ def load_data(refresh_data=False, years=None, fbs_only=True, source="cfbd") -> p
     return cleaned_df
 
 
+# Function: _team_games
 def _team_games(df: pd.DataFrame, team: str) -> pd.DataFrame:
     return df[(df["homeTeam"] == team) | (df["awayTeam"] == team)]
 
 
+# Function: _points_for
 def _points_for(row, team: str) -> float:
     return float(row["homePoints"] if row["homeTeam"] == team else row["awayPoints"])
 
 
+# Function: _points_allowed
 def _points_allowed(row, team: str) -> float:
     return float(row["awayPoints"] if row["homeTeam"] == team else row["homePoints"])
 
 
+# Function: _won
 def _won(row, team: str) -> bool:
     return _points_for(row, team) > _points_allowed(row, team)
 
 
+# Function: _opponent
 def _opponent(row, team: str) -> str:
     return row["awayTeam"] if row["homeTeam"] == team else row["homeTeam"]
 
 
+# Function: _team_win_pct
 def _team_win_pct(df: pd.DataFrame, team: str) -> float:
     games = _team_games(df, team)
     if games.empty:
@@ -270,6 +286,7 @@ def _team_win_pct(df: pd.DataFrame, team: str) -> float:
     return float(games.apply(lambda row: _won(row, team), axis=1).mean())
 
 
+# Function: _latest_elo
 def _latest_elo(df: pd.DataFrame, team: str) -> float:
     games = _team_games(df, team)
     if games.empty:
@@ -280,6 +297,7 @@ def _latest_elo(df: pd.DataFrame, team: str) -> float:
     return float(latest["awayPregameElo"]) if pd.notna(latest["awayPregameElo"]) else 1500.0
 
 
+# Function: _team_summary_maps
 def _team_summary_maps(df: pd.DataFrame) -> dict[str, dict[str, float]]:
     teams = sorted(set(df["homeTeam"]).union(df["awayTeam"]))
     return {
@@ -316,6 +334,7 @@ def _team_summary_maps(df: pd.DataFrame) -> dict[str, dict[str, float]]:
     }
 
 
+# Function: _opponent_strength
 def _opponent_strength(
     games: pd.DataFrame,
     team: str,
@@ -329,6 +348,7 @@ def _opponent_strength(
     return float(win_pcts.mean()), float(elos.mean())
 
 
+# Function: _latest_team_value
 def _latest_team_value(df: pd.DataFrame, team: str, home_column: str, away_column: str):
     games = _team_games(df, team)
     if games.empty:
@@ -338,6 +358,7 @@ def _latest_team_value(df: pd.DataFrame, team: str, home_column: str, away_colum
     return value if pd.notna(value) else None
 
 
+# Function: _row_first_numeric
 def _row_first_numeric(row, columns, default=0.0) -> float:
     for column in columns:
         if column in row.index and pd.notna(row[column]):
@@ -345,6 +366,7 @@ def _row_first_numeric(row, columns, default=0.0) -> float:
     return default
 
 
+# Function: _latest_team_numeric_value
 def _latest_team_numeric_value(df: pd.DataFrame, team: str, home_columns, away_columns, default=0.0) -> float:
     games = _team_games(df, team)
     if games.empty:
@@ -354,30 +376,35 @@ def _latest_team_numeric_value(df: pd.DataFrame, team: str, home_columns, away_c
     return _row_first_numeric(latest, columns, default=default)
 
 
+# Function: _latest_home_spread
 def _latest_home_spread(games: pd.DataFrame) -> float:
     if games.empty:
         return 0.0
     return _row_first_numeric(games.iloc[-1], SPREAD_COLUMNS, default=0.0)
 
 
+# Function: _latest_home_attendance
 def _latest_home_attendance(games: pd.DataFrame) -> float:
     if games.empty:
         return 0.0
     return _row_first_numeric(games.iloc[-1], ("attendance",), default=0.0)
 
 
+# Function: _latest_home_missing_flag
 def _latest_home_missing_flag(games: pd.DataFrame, flag_column: str) -> int:
     if games.empty or flag_column not in games.columns:
         return 1
     return int(_row_first_numeric(games.iloc[-1], (flag_column,), default=1.0))
 
 
+# Function: _same_latest_value
 def _same_latest_value(df: pd.DataFrame, home_team: str, away_team: str, home_column: str, away_column: str) -> int:
     home_value = _latest_team_value(df, home_team, home_column, away_column)
     away_value = _latest_team_value(df, away_team, home_column, away_column)
     return int(bool(home_value and away_value and home_value == away_value))
 
 
+# Function: _update_team_summary
 def _update_team_summary(summaries: dict, row) -> None:
     for team, points, allowed, elo_column, conference_column, classification_column in (
         (row["homeTeam"], float(row["homePoints"]), float(row["awayPoints"]), "homePregameElo", "homeConference", "homeClassification"),
@@ -426,6 +453,7 @@ def _update_team_summary(summaries: dict, row) -> None:
         )
 
 
+# Function: transform_college_football_features
 def transform_college_football_features(
     df: pd.DataFrame,
     home_team: str,
@@ -513,6 +541,7 @@ def transform_college_football_features(
 build_latest_features = transform_college_football_features
 
 
+# Function: prepare_dataset
 def prepare_dataset(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, list[str]]:
     rows = []
     team_summaries = {}
@@ -546,11 +575,13 @@ def prepare_dataset(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, list[str
     return dataset[FEATURE_COLS], dataset["home_win"], FEATURE_COLS
 
 
+# Function: split_time_holdout
 def split_time_holdout(X: pd.DataFrame, y: pd.Series, test_size=0.2):
     split_at = max(1, int(len(X) * (1 - test_size)))
     return X.iloc[:split_at], X.iloc[split_at:], y.iloc[:split_at], y.iloc[split_at:]
 
 
+# Function: build_team_stats
 def build_team_stats(df: pd.DataFrame, teams: list[str]) -> list[dict]:
     stats = []
     for team in teams:
@@ -575,6 +606,7 @@ def build_team_stats(df: pd.DataFrame, teams: list[str]) -> list[dict]:
     return stats
 
 
+# Function: build_team_rankings
 def build_team_rankings(df: pd.DataFrame, teams: list[str]) -> list[dict]:
     all_stats = build_team_stats(df, sorted(set(df["homeTeam"]).union(df["awayTeam"])))
     scored = sorted(
@@ -589,6 +621,7 @@ def build_team_rankings(df: pd.DataFrame, teams: list[str]) -> list[dict]:
     return selected
 
 
+# Function: train_xgboost_model
 def train_xgboost_model(X: pd.DataFrame, y: pd.Series):
     if y.nunique() < 2:
         raise ValueError("Training target has only one class.")
@@ -607,6 +640,7 @@ def train_xgboost_model(X: pd.DataFrame, y: pd.Series):
     return model
 
 
+# Function: evaluate_model
 def evaluate_model(model, X, y):
     preds = model.predict(X)
     probs = model.predict_proba(X)[:, 1]
@@ -617,6 +651,7 @@ def evaluate_model(model, X, y):
     print_confidence_filtered_evaluation(y, probs)
 
 
+# Function: print_confusion_matrix
 def print_confusion_matrix(y, preds, label="Confusion matrix"):
     matrix = confusion_matrix(y, preds, labels=[0, 1])
     matrix_df = pd.DataFrame(
@@ -636,6 +671,7 @@ def print_confusion_matrix(y, preds, label="Confusion matrix"):
     )
 
 
+# Function: confidence_filtered_summary
 def confidence_filtered_summary(y, probs, thresholds=None):
     thresholds = thresholds or [0.50, 0.55, 0.60, 0.65, 0.70, 0.75]
     y_values = y.to_numpy() if hasattr(y, "to_numpy") else np.asarray(y)
@@ -665,6 +701,7 @@ def confidence_filtered_summary(y, probs, thresholds=None):
     return pd.DataFrame(rows)
 
 
+# Function: print_confidence_filtered_evaluation
 def print_confidence_filtered_evaluation(y, probs, label="Confidence-filtered picks"):
     summary = confidence_filtered_summary(y, probs)
     print(f"\n{label}:")
@@ -692,6 +729,7 @@ def print_confidence_filtered_evaluation(y, probs, label="Confidence-filtered pi
         )
 
 
+# Function: save_model
 def save_model(model, feature_cols):
     schema = {
         "version": "1.0.0",
@@ -707,6 +745,7 @@ def save_model(model, feature_cols):
         json.dump(schema, file, indent=2)
 
 
+# Function: parse_args
 def parse_args():
     parser = argparse.ArgumentParser(description="Train the college football XGBoost model.")
     parser.add_argument("--refresh-data", action="store_true")
@@ -725,6 +764,7 @@ def parse_args():
     return parser.parse_args()
 
 
+# Function: main
 def main():
     args = parse_args()
     df = load_data(

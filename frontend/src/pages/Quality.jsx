@@ -12,6 +12,7 @@ const VIEW_OPTIONS = [
   { value: 'raw', label: 'Raw' },
 ]
 
+// Function: Quality
 export default function Quality() {
   const [sport, setSport] = useState('nba')
   const [quality, setQuality] = useState(null)
@@ -72,6 +73,7 @@ export default function Quality() {
   const droppedCount = quality?.clean?.dropped_columns?.length || 0
   const imputedCount = quality?.clean?.imputed_columns?.length || 0
 
+  // Function: handleSportChange
   const handleSportChange = value => {
     setSport(value)
     setView('clean')
@@ -201,6 +203,7 @@ export default function Quality() {
   )
 }
 
+// Function: MetricCard
 function MetricCard({ label, value, color }) {
   return (
     <div style={cardStyle}>
@@ -212,6 +215,7 @@ function MetricCard({ label, value, color }) {
   )
 }
 
+// Function: ListCard
 function ListCard({ title, items, emptyText }) {
   return (
     <div style={cardStyle}>
@@ -227,6 +231,7 @@ function ListCard({ title, items, emptyText }) {
   )
 }
 
+// Function: LoadingState
 function LoadingState() {
   return (
     <div style={metricsGridStyle}>
@@ -240,6 +245,7 @@ function LoadingState() {
   )
 }
 
+// Function: ErrorState
 function ErrorState({ message, onRetry }) {
   return (
     <div style={{ ...cardStyle, borderColor: 'rgba(248, 81, 73, 0.38)' }}>
@@ -252,6 +258,7 @@ function ErrorState({ message, onRetry }) {
   )
 }
 
+// Function: TableCard
 function TableCard({ title, rows, columns, wide = false }) {
   const visibleRows = rows.slice(0, 12)
 
@@ -289,6 +296,7 @@ function TableCard({ title, rows, columns, wide = false }) {
   )
 }
 
+// Function: buildColumns
 function buildColumns(rows) {
   if (!rows?.length) return []
   return Object.keys(rows[0]).slice(0, 10).map(key => ({
@@ -297,6 +305,7 @@ function buildColumns(rows) {
   }))
 }
 
+// Function: formatCell
 function formatCell(value) {
   if (value === null || value === undefined || value === '') return '—'
   if (typeof value === 'number') return Number.isInteger(value) ? value : value.toFixed(3)
@@ -364,6 +373,7 @@ const segmentedStyle = {
   maxWidth: 380,
 }
 
+// Function: segmentButtonStyle
 const segmentButtonStyle = active => ({
   minHeight: 42,
   padding: '9px 12px',
@@ -434,6 +444,7 @@ const tdStyle = {
   whiteSpace: 'nowrap',
 }
 
+// Function: skeletonLineStyle
 const skeletonLineStyle = width => ({
   width,
   maxWidth: '100%',

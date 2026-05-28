@@ -46,32 +46,49 @@ api.interceptors.response.use(
 )
 
 // Auth
+// Function: register
 export const register = (data) => api.post('/auth/register', data)
+// Function: login
 export const login    = (data) => api.post('/auth/login', data)
+// Function: getMe
 export const getMe    = ()     => api.get('/users/me')
 
 // Predictions
+// Function: predict
 export const predict        = (data) => api.post('/predictions/predict', data)
+// Function: getHistory
 export const getHistory     = (page=1, per_page=10) =>
   api.get(`/predictions/history?page=${page}&per_page=${per_page}`)
+// Function: getStats
 export const getStats       = () => api.get('/predictions/stats')
+// Function: getTeamRankings
 export const getTeamRankings = (sport, teams) =>
   api.get('/predictions/team-rankings', { params: { sport, teams: teams.join(',') } })
+// Function: deletePrediction
 export const deletePrediction = (id) => api.delete(`/predictions/${id}`)
 
 // Data quality
+// Function: getDataQuality
 export const getDataQuality = (sport) => api.get(`/data-quality/${sport}`)
 
 // Watch parties
+// Function: createParty
 export const createParty = (data) => api.post('/parties', data)
+// Function: listParties
 export const listParties = () => api.get('/parties')
+// Function: getParty
 export const getParty = (id) => api.get(`/parties/${id}`)
+// Function: joinParty
 export const joinParty = (invite_code) => api.post('/parties/join', { invite_code })
+// Function: deleteParty
 export const deleteParty = (id) => api.delete(`/parties/${id}`)
+// Function: getMessages
 export const getMessages = (partyId, limit = 50) =>
   api.get(`/parties/${partyId}/messages`, { params: { limit } })
+// Function: sendMessage
 export const sendMessage = (partyId, content) =>
   api.post(`/parties/${partyId}/messages`, { content })
+// Function: getMembers
 export const getMembers = (partyId) => api.get(`/parties/${partyId}/members`)
 
 export default api

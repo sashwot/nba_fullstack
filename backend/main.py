@@ -48,6 +48,7 @@ app.include_router(data_quality.router)
 app.include_router(predictions.router)
 app.include_router(watchparty.router)
 
+# Function: startup
 @app.on_event("startup")
 async def startup():
     log.info("Starting NBA Predictor API...")
@@ -62,18 +63,22 @@ async def startup():
             "Database-backed endpoints may fail until MySQL is running."
         )
 
+# Function: root
 @app.get("/")
 def root():
     return {"name": "NBA Win Predictor API", "version": "1.0.0", "status": "running"}
 
+# Function: health
 @app.get("/health")
 def health():
     return {"status": "healthy"}
 
+# Function: api_health
 @app.get("/api/health")
 def api_health():
     return {"status": "healthy"}
 
+# Function: me
 @app.get("/api/users/me", response_model=UserResponse)
 def me(current_user=Depends(get_current_user)):
     return current_user

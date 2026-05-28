@@ -40,6 +40,7 @@ class PredictionRequest(BaseModel):
     AWAY_TOV        : float = 0.0
     AWAY_STL        : float = 0.0
 
+    # Function: win_pct_range
     @field_validator('HOME_WIN_PCT', 'AWAY_WIN_PCT')
     @classmethod
     def win_pct_range(cls, v):

@@ -13,6 +13,7 @@ XGBOOST_SCHEMA_PATH = MODEL_DIR / "schema.json"
 FEATURE_COLS_PATH = MODEL_DIR / "feature_cols.pkl"
 
 
+# Function: load_xgboost_artifacts
 def load_xgboost_artifacts():
     if not XGBOOST_MODEL_PATH.exists():
         raise FileNotFoundError(
@@ -29,6 +30,7 @@ def load_xgboost_artifacts():
     return model, feature_cols, schema
 
 
+# Function: build_prediction_features
 def build_prediction_features(home_team, away_team, feature_cols):
     df = load_data(include_today=False)
     if df.empty:
@@ -37,6 +39,7 @@ def build_prediction_features(home_team, away_team, feature_cols):
     return transform_nba_prediction_features(df, home_team, away_team, feature_cols)
 
 
+# Function: predict_game
 def predict_game(home_team, away_team):
     model, feature_cols, schema = load_xgboost_artifacts()
     input_df = build_prediction_features(home_team, away_team, feature_cols)

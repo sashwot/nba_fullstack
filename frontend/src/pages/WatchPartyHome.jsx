@@ -14,6 +14,7 @@ const SPORT_ICONS = {
   other: '🏆',
 }
 
+// Function: WatchPartyHome
 export default function WatchPartyHome() {
   const [parties, setParties] = useState([])
   const [loading, setLoading] = useState(true)

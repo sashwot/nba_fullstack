@@ -34,6 +34,7 @@ combined_model = None
 combined_feature_cols = None
 combined_schema = None
 
+# Function: build_model_features
 def build_model_features(req: PredictionRequest):
     try:
         df = load_nba_data(include_today=False)
@@ -41,6 +42,7 @@ def build_model_features(req: PredictionRequest):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+# Function: run_model
 def run_model(req: PredictionRequest) -> dict:
     global combined_model, combined_feature_cols, combined_schema
 
@@ -103,6 +105,7 @@ def run_model(req: PredictionRequest) -> dict:
         "model_version"       : model_version,
     }
 
+# Function: predict
 @router.post("/predict", response_model=PredictionResponse)
 def predict(
     req    : PredictionRequest,
@@ -141,6 +144,7 @@ def predict(
         created_at           = record.created_at,
     )
 
+# Function: team_rankings
 @router.get("/team-rankings")
 def team_rankings(
     sport: str,
@@ -160,6 +164,7 @@ def team_rankings(
 
     raise HTTPException(status_code=400, detail="Team rankings are only available for college football through this endpoint.")
 
+# Function: history
 @router.get("/history", response_model=PredictionHistory)
 def history(
     page    : int     = 1,
@@ -181,6 +186,7 @@ def history(
         per_page    = per_page,
     )
 
+# Function: delete_prediction
 @router.delete("/{prediction_id}", status_code=204)
 def delete_prediction(
     prediction_id: int,
@@ -196,6 +202,7 @@ def delete_prediction(
     db.delete(record)
     db.commit()
 
+# Function: user_stats
 @router.get("/stats")
 def user_stats(
     db  : Session = Depends(get_db),

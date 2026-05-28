@@ -18,12 +18,14 @@ settings = get_settings()
 screen_rooms: Dict[int, Dict[int, WebSocket]] = {}
 
 
+# Function: _gen_invite_code
 def _gen_invite_code(prefix: str = "") -> str:
     tag = "".join(ch for ch in prefix.upper() if ch.isalnum())[:3] or "WP"
     suffix = "".join(random.choices(string.digits, k=4))
     return f"{tag}-{suffix}"
 
 
+# Function: _get_party_or_404
 def _get_party_or_404(db: Session, party_id: int) -> WatchParty:
     party = db.query(WatchParty).filter(WatchParty.id == party_id).first()
     if not party:
@@ -31,11 +33,13 @@ def _get_party_or_404(db: Session, party_id: int) -> WatchParty:
     return party
 
 
+# Function: _require_member
 def _require_member(party: WatchParty, user: User) -> None:
     if user.id != party.owner_id and all(member.id != user.id for member in party.members):
         raise HTTPException(status_code=403, detail="Join this party before opening it")
 
 
+# Function: create_party
 @router.post("", response_model=PartyOut, status_code=status.HTTP_201_CREATED)
 def create_party(
     payload: PartyCreate,
@@ -61,6 +65,7 @@ def create_party(
     return party
 
 
+# Function: list_my_parties
 @router.get("", response_model=List[PartyOut])
 def list_my_parties(
     current_user: User = Depends(get_current_user),
@@ -70,6 +75,7 @@ def list_my_parties(
     return user.watch_parties if user else []
 
 
+# Function: join_party
 @router.post("/join", response_model=PartyOut)
 def join_party(
     payload: JoinParty,
@@ -86,6 +92,7 @@ def join_party(
     return party
 
 
+# Function: get_party
 @router.get("/{party_id}", response_model=PartyOut)
 def get_party(
     party_id: int,
@@ -97,6 +104,7 @@ def get_party(
     return party
 
 
+# Function: delete_party
 @router.delete("/{party_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_party(
     party_id: int,
@@ -110,6 +118,7 @@ def delete_party(
     db.commit()
 
 
+# Function: send_message
 @router.post("/{party_id}/messages", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
 def send_message(
     party_id: int,
@@ -130,6 +139,7 @@ def send_message(
     return msg
 
 
+# Function: get_messages
 @router.get("/{party_id}/messages", response_model=List[MessageOut])
 def get_messages(
     party_id: int,
@@ -148,6 +158,7 @@ def get_messages(
     )
 
 
+# Function: get_members
 @router.get("/{party_id}/members", response_model=List[WatchUserOut])
 def get_members(
     party_id: int,
@@ -159,6 +170,7 @@ def get_members(
     return party.members
 
 
+# Function: _user_from_token
 def _user_from_token(token: str, db: Session) -> User | None:
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
@@ -170,6 +182,7 @@ def _user_from_token(token: str, db: Session) -> User | None:
     return db.query(User).filter(User.email == email).first()
 
 
+# Function: screen_signal
 @router.websocket("/{party_id}/screen")
 async def screen_signal(websocket: WebSocket, party_id: int, token: str = ""):
     db = SessionLocal()

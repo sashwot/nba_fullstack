@@ -4,12 +4,14 @@ import { login } from '../api/client'
 import useAuthStore from '../hooks/useAuth'
 import toast from 'react-hot-toast'
 
+// Function: Login
 export default function Login() {
   const [form, setForm]   = useState({ email: '', password: '' })
   const [loading, setLoading] = useState(false)
   const { setAuth } = useAuthStore()
   const navigate = useNavigate()
 
+  // Function: handleSubmit
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoading(true)

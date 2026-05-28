@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     DB_SSL: bool = False
     DB_SSL_CA: str = ""
 
+    # Function: DATABASE_URL
     @property
     def DATABASE_URL(self) -> str:
         password = quote_plus(self.DB_PASSWORD)
@@ -27,6 +28,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
 
+# Function: get_settings
 @lru_cache()
 def get_settings() -> Settings:
     return Settings()
