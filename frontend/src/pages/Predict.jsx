@@ -57,6 +57,47 @@ const TEAM_STATS = {
   'Washington Wizards':      { pts:110.0, opp:123.8, ast:24.0, reb:41.8, fg:0.455, fg3:0.337, ft:0.771, tov:15.3, stl:6.6, blk:4.0, pace:102.2, net:-13.1,w:15 },
 }
 
+const confidenceThresholds = [0.50, 0.55, 0.60, 0.65, 0.70, 0.75]
+
+const confidenceBacktests = {
+  nba: {
+    xgboost: {
+      0.50: { accuracy: 0.6742, coverage: 1.000 },
+      0.55: { accuracy: 0.7023, coverage: 0.814 },
+      0.60: { accuracy: 0.7652, coverage: 0.621 },
+      0.65: { accuracy: 0.8016, coverage: 0.487 },
+      0.70: { accuracy: 0.8115, coverage: 0.362 },
+      0.75: { accuracy: 0.8387, coverage: 0.235 },
+    },
+    combined: {
+      0.50: { accuracy: 0.6705, coverage: 1.000 },
+      0.55: { accuracy: 0.7065, coverage: 0.839 },
+      0.60: { accuracy: 0.7515, coverage: 0.640 },
+      0.65: { accuracy: 0.7588, coverage: 0.487 },
+      0.70: { accuracy: 0.8270, coverage: 0.350 },
+      0.75: { accuracy: 0.8321, coverage: 0.259 },
+    },
+  },
+  college_football: {
+    xgboost: {
+      0.50: { accuracy: 0.6984, coverage: 1.000 },
+      0.55: { accuracy: 0.7363, coverage: 0.840 },
+      0.60: { accuracy: 0.7616, coverage: 0.699 },
+      0.65: { accuracy: 0.7853, coverage: 0.568 },
+      0.70: { accuracy: 0.8325, coverage: 0.452 },
+      0.75: { accuracy: 0.8661, coverage: 0.356 },
+    },
+    combined: {
+      0.50: { accuracy: 0.7027, coverage: 1.000 },
+      0.55: { accuracy: 0.7352, coverage: 0.828 },
+      0.60: { accuracy: 0.7692, coverage: 0.685 },
+      0.65: { accuracy: 0.7995, coverage: 0.554 },
+      0.70: { accuracy: 0.8347, coverage: 0.432 },
+      0.75: { accuracy: 0.8755, coverage: 0.330 },
+    },
+  },
+}
+
 export default function Predict() {
   const [sport, setSport] = useState('nba')
   const [homeTeam, setHomeTeam] = useState('')
@@ -66,6 +107,7 @@ export default function Predict() {
   const [b2b, setB2b]           = useState(0)
   const [neutralSite, setNeutralSite] = useState(false)
   const [conferenceGame, setConferenceGame] = useState(false)
+  const [pickThreshold, setPickThreshold] = useState(0.60)
   const [result, setResult]     = useState(null)
   const [loading, setLoading]   = useState(false)
   const [rankingLoading, setRankingLoading] = useState(false)
@@ -74,6 +116,7 @@ export default function Predict() {
 
   const currentTeams = sport === 'nba' ? TEAMS : COLLEGE_FOOTBALL_TEAMS
   const sportLabel = sport === 'nba' ? 'NBA' : 'College Football'
+  const thresholdStats = getConfidenceThresholdStats(sport, modelType, pickThreshold)
 
   const handleSportChange = value => {
     setSport(value)
@@ -162,6 +205,9 @@ export default function Predict() {
 
   const homeProb = result ? Math.round(result.home_win_probability * 100) : 0
   const awayProb = result ? Math.round(result.away_win_probability * 100) : 0
+  const confidenceScore = result ? Math.max(result.home_win_probability, result.away_win_probability) : 0
+  const confidencePct = Math.round(confidenceScore * 100)
+  const qualifiedPick = result ? confidenceScore >= pickThreshold : false
   const matchupStats = result && sport === 'nba' && homeTeam && awayTeam
     ? [buildTeamStatOutput(homeTeam), buildTeamStatOutput(awayTeam)]
     : []
@@ -243,7 +289,7 @@ export default function Predict() {
           <div style={sectionLabel}>Model</div>
           <select value={modelType} onChange={e => { setModelType(e.target.value); setResult(null) }} style={{ ...selectStyle, width: 'min(100%, 220px)' }}>
             <option value="xgboost">XGBoost</option>
-            <option value="combined">Combined RF + XGB + NN</option>
+            <option value="combined">Combined ensemble</option>
           </select>
         </div>
         {sport === 'nba' ? (
@@ -274,6 +320,16 @@ export default function Predict() {
             </label>
           </>
         )}
+        <div>
+          <div style={sectionLabel}>Pick filter</div>
+          <select value={pickThreshold} onChange={e => setPickThreshold(Number(e.target.value))} style={{ ...selectStyle, width: 'min(100%, 180px)' }}>
+            {confidenceThresholds.map(threshold => (
+              <option key={threshold} value={threshold}>
+                {Math.round(threshold * 100)}% confidence
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <div style={actionRowStyle}>
@@ -349,6 +405,31 @@ export default function Predict() {
                 background: 'var(--accent)', borderRadius: 6,
                 transition: 'width 0.6s ease'
               }} />
+            </div>
+          </div>
+
+          <div style={pickDecisionStyle(qualifiedPick)}>
+            <div style={{ minWidth: 170 }}>
+              <div style={sectionLabel}>Pick status</div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: qualifiedPick ? 'var(--success)' : 'var(--muted)' }}>
+                {qualifiedPick ? 'Qualified pick' : 'Below filter'}
+              </div>
+            </div>
+            <div style={pickMetricStyle}>
+              <span style={pickMetricLabelStyle}>Model confidence</span>
+              <strong>{confidencePct}%</strong>
+            </div>
+            <div style={pickMetricStyle}>
+              <span style={pickMetricLabelStyle}>Filter</span>
+              <strong>{Math.round(pickThreshold * 100)}%+</strong>
+            </div>
+            <div style={pickMetricStyle}>
+              <span style={pickMetricLabelStyle}>Backtest accuracy</span>
+              <strong>{formatPercent(thresholdStats.accuracy)}</strong>
+            </div>
+            <div style={pickMetricStyle}>
+              <span style={pickMetricLabelStyle}>Coverage</span>
+              <strong>{formatPercent(thresholdStats.coverage)}</strong>
             </div>
           </div>
 
@@ -501,6 +582,12 @@ const formatRankingValue = (value, format) => {
   return format ? format(value) : `#${value}`
 }
 
+const getConfidenceThresholdStats = (sport, modelType, threshold) => (
+  confidenceBacktests[sport]?.[modelType]?.[threshold] || { accuracy: 0, coverage: 0 }
+)
+
+const formatPercent = value => `${(value * 100).toFixed(1)}%`
+
 const buildTeamRankings = teamName => (
   Object.entries(rankingRules).reduce((rankings, [key, rule]) => {
     rankings[key] = getTeamRank(teamName, rule.stat, rule.direction)
@@ -617,6 +704,34 @@ const statTileStyle = {
   borderRadius: 6,
   padding: '8px 10px',
   minHeight: 58,
+}
+const pickDecisionStyle = qualified => ({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+  gap: 12,
+  alignItems: 'center',
+  margin: '1.25rem 0',
+  padding: '1rem',
+  background: qualified ? 'rgba(46, 160, 67, 0.10)' : 'rgba(255, 255, 255, 0.04)',
+  border: `1px solid ${qualified ? 'rgba(46, 160, 67, 0.40)' : 'var(--border2)'}`,
+  borderRadius: 8,
+})
+const pickMetricStyle = {
+  minHeight: 58,
+  display: 'flex',
+  flexDirection: 'column',
+  justifyContent: 'center',
+  gap: 4,
+  padding: '8px 10px',
+  background: 'rgba(0, 0, 0, 0.14)',
+  border: '1px solid var(--border2)',
+  borderRadius: 6,
+}
+const pickMetricLabelStyle = {
+  color: 'var(--muted)',
+  fontSize: 11,
+  textTransform: 'uppercase',
+  letterSpacing: 0.8,
 }
 const rankingGridStyle = {
   display: 'grid',
