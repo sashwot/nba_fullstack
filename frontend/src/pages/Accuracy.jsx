@@ -2,11 +2,11 @@ import { useState } from 'react'
 import {
   BarChart,
   Bar,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
 } from 'recharts'
 
 const MODEL_OPTIONS = {
@@ -64,91 +64,98 @@ const MODEL_OPTIONS = {
   },
 }
 
+const MODEL_KEYS = Object.keys(MODEL_OPTIONS)
+
 // Function: formatMetric
 const formatMetric = value => typeof value === 'number' ? value.toFixed(4) : value
 
 // Function: Accuracy
 export default function Accuracy() {
-  const [selectedModel, setSelectedModel] = useState('xgboost')
+  const [selectedModel, setSelectedModel] = useState('combined')
   const metrics = MODEL_OPTIONS[selectedModel]
   const metricCards = [
-    { label: 'ROC-AUC', value: metrics.rocAuc.toFixed(4), color: 'var(--accent)' },
-    { label: 'Accuracy', value: `${(metrics.accuracy * 100).toFixed(2)}%`, color: 'var(--success)' },
-    { label: 'P-value', value: metrics.pValue, color: 'var(--muted)' },
-    { label: 'R²', value: metrics.r2, color: 'var(--muted)' },
-    { label: 'Adjusted R²', value: metrics.adjustedR2, color: 'var(--muted)' },
-    { label: 'RSE', value: metrics.rse, color: 'var(--muted)' },
-    { label: 'Log loss', value: formatMetric(metrics.logLoss), color: 'var(--accent2)' },
+    { label: 'Accuracy', value: `${(metrics.accuracy * 100).toFixed(2)}%`, note: 'Correct predictions' },
+    { label: 'ROC-AUC', value: metrics.rocAuc.toFixed(4), note: 'Classifier separation' },
+    { label: 'Log loss', value: formatMetric(metrics.logLoss), note: 'Probability calibration' },
   ]
 
   return (
-    <div className="fade-up">
-      <div style={{ marginBottom: '2rem' }}>
-        <h1 style={titleStyle}>ACCURACY</h1>
-        <p style={{ color: 'var(--muted)', fontSize: 14 }}>
-          {metrics.model} {metrics.version} model diagnostics
-        </p>
-      </div>
+    <div className="fade-up" style={{ maxWidth: 1180 }}>
+      <section style={headerStyle}>
+        <div>
+          <div style={sectionLabel}>Model diagnostics</div>
+          <h1 style={titleStyle}>Accuracy report</h1>
+          <p style={subtitleStyle}>Compare model quality, feature importance, and prediction outcomes.</p>
+        </div>
+        <div style={modelSwitchStyle}>
+          {MODEL_KEYS.map(key => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSelectedModel(key)}
+              style={modelButtonStyle(selectedModel === key)}
+            >
+              {MODEL_OPTIONS[key].model}
+            </button>
+          ))}
+        </div>
+      </section>
 
-      <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
-        <div style={sectionHeaderStyle}>Model</div>
-        <select
-          value={selectedModel}
-          onChange={event => setSelectedModel(event.target.value)}
-          style={selectStyle}
-        >
-          <option value="xgboost">XGBoost</option>
-          <option value="combined">Combined RF + XGB + NN</option>
-        </select>
-      </div>
+      <section style={selectedModelStyle}>
+        <div>
+          <div style={sectionLabel}>Selected model</div>
+          <h2 style={modelTitleStyle}>{metrics.model}</h2>
+          <p style={subtitleStyle}>Version {metrics.version}</p>
+        </div>
+        <div style={scoreBadgeStyle}>
+          <span style={{ color: 'var(--muted)', fontSize: 12 }}>Accuracy</span>
+          <strong>{(metrics.accuracy * 100).toFixed(2)}%</strong>
+        </div>
+      </section>
 
-      <div style={metricsGridStyle}>
-        {metricCards.map(({ label, value, color }) => (
-          <div key={label} style={cardStyle}>
+      <section style={metricsGridStyle}>
+        {metricCards.map(({ label, value, note }) => (
+          <article key={label} style={cardStyle}>
             <div style={labelStyle}>{label}</div>
-            <div style={{ fontSize: 28, fontFamily: 'var(--font-display)', color, letterSpacing: 1 }}>
-              {value}
+            <div style={metricValueStyle}>{value}</div>
+            <div style={metricNoteStyle}>{note}</div>
+          </article>
+        ))}
+      </section>
+
+      <section className="accuracy-grid" style={twoColumnStyle}>
+        <article style={cardStyle}>
+          <div style={panelHeaderStyle}>
+            <div>
+              <h2 style={panelTitleStyle}>Feature importance</h2>
+              <p style={panelSubtitleStyle}>Largest model inputs by importance proxy.</p>
             </div>
           </div>
-        ))}
-      </div>
-
-      <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
-        <div style={sectionHeaderStyle}>Model statistics note</div>
-        <p style={{ color: 'var(--muted)', fontSize: 13, maxWidth: 900 }}>
-          {metrics.note} The table below keeps those fields visible and pairs them with
-          feature-importance proxies.
-        </p>
-      </div>
-
-      <div style={twoColumnStyle}>
-        <div style={cardStyle}>
-          <div style={sectionHeaderStyle}>Feature importance proxy</div>
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={metrics.featureImportance} layout="vertical" margin={{ left: 24 }}>
-              <XAxis type="number" domain={[0, 0.2]} tick={{ fontSize: 10, fill: '#7d8590' }} />
-              <YAxis
-                type="category"
-                dataKey="feature"
-                width={120}
-                tick={{ fontSize: 10, fill: '#7d8590' }}
-              />
+          <ResponsiveContainer width="100%" height={290}>
+            <BarChart data={metrics.featureImportance} layout="vertical" margin={{ top: 4, right: 12, bottom: 4, left: 20 }}>
+              <XAxis type="number" domain={[0, 0.2]} tick={{ fontSize: 11, fill: '#9aa4af' }} axisLine={false} tickLine={false} />
+              <YAxis type="category" dataKey="feature" width={138} tick={{ fontSize: 11, fill: '#e6edf3' }} axisLine={false} tickLine={false} />
               <Tooltip
                 contentStyle={{ background: '#161b22', border: '1px solid #21262d', borderRadius: 8 }}
                 labelStyle={{ color: '#e6edf3', fontSize: 12 }}
-                formatter={(v) => [v.toFixed(2), 'Importance']}
+                formatter={value => [value.toFixed(2), 'Importance']}
               />
-              <Bar dataKey="importance" radius={[0, 4, 4, 0]}>
-                {metrics.featureImportance.map((_, i) => (
-                  <Cell key={i} fill="#e6edf3" />
+              <Bar dataKey="importance" radius={[0, 6, 6, 0]}>
+                {metrics.featureImportance.map((_, index) => (
+                  <Cell key={index} fill={index < 3 ? '#e6edf3' : '#58a6ff'} />
                 ))}
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-        </div>
+        </article>
 
-        <div style={cardStyle}>
-          <div style={sectionHeaderStyle}>Confusion matrix</div>
+        <article style={cardStyle}>
+          <div style={panelHeaderStyle}>
+            <div>
+              <h2 style={panelTitleStyle}>Confusion matrix</h2>
+              <p style={panelSubtitleStyle}>Actual outcomes compared with predicted outcomes.</p>
+            </div>
+          </div>
           <div style={matrixGridStyle}>
             <div />
             <div style={matrixHeadStyle}>Predicted home</div>
@@ -157,31 +164,39 @@ export default function Accuracy() {
               <MatrixRow key={row.actual} row={row} />
             ))}
           </div>
-        </div>
-      </div>
+        </article>
+      </section>
 
-      <div style={{ ...cardStyle, marginTop: '1.5rem', overflowX: 'auto' }}>
-        <div style={sectionHeaderStyle}>Coefficients, beta values, and confidence intervals</div>
-        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
-          <thead>
-            <tr>
-              {['Feature', 'Beta coefficient', '95% confidence interval', 'Importance proxy'].map(head => (
-                <th key={head} style={thStyle}>{head}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {metrics.featureImportance.map(item => (
-              <tr key={item.feature}>
-                <td style={tdStyle}>{item.feature}</td>
-                <td style={tdMutedStyle}>{item.beta}</td>
-                <td style={tdMutedStyle}>{item.ci}</td>
-                <td style={tdStyle}>{item.importance.toFixed(2)}</td>
+      <section style={cardStyle}>
+        <div style={panelHeaderStyle}>
+          <div>
+            <h2 style={panelTitleStyle}>Statistical context</h2>
+            <p style={panelSubtitleStyle}>{metrics.note}</p>
+          </div>
+        </div>
+
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
+            <thead>
+              <tr>
+                {['Feature', 'Beta coefficient', '95% confidence interval', 'Importance proxy'].map(head => (
+                  <th key={head} style={thStyle}>{head}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {metrics.featureImportance.map(item => (
+                <tr key={item.feature}>
+                  <td style={tdStyle}>{item.feature}</td>
+                  <td style={tdMutedStyle}>{item.beta}</td>
+                  <td style={tdMutedStyle}>{item.ci}</td>
+                  <td style={tdStyle}>{item.importance.toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   )
 }
@@ -197,58 +212,154 @@ function MatrixRow({ row }) {
   )
 }
 
-const titleStyle = {
-  fontFamily: 'var(--font-display)',
-  fontSize: 42,
-  letterSpacing: 2,
-  color: 'var(--accent)',
-  marginBottom: '0.25rem',
+const headerStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'flex-start',
+  gap: 18,
+  marginBottom: '1.5rem',
+  flexWrap: 'wrap',
 }
 
-const cardStyle = {
-  background: 'var(--card)',
-  border: '1px solid var(--border)',
-  borderRadius: 10,
-  padding: '1.25rem',
-}
-
-const labelStyle = {
-  fontSize: 12,
+const sectionLabel = {
+  fontSize: 11,
   color: 'var(--muted)',
   textTransform: 'uppercase',
   letterSpacing: 1,
   marginBottom: 8,
+  fontWeight: 800,
 }
 
-const sectionHeaderStyle = {
-  ...labelStyle,
+const titleStyle = {
+  fontFamily: 'var(--font-display)',
+  fontSize: 38,
+  lineHeight: 1,
   color: 'var(--text)',
+}
+
+const subtitleStyle = {
+  color: 'var(--muted)',
+  fontSize: 14,
+  marginTop: 8,
+}
+
+const modelSwitchStyle = {
+  display: 'flex',
+  gap: 8,
+  flexWrap: 'wrap',
+  justifyContent: 'flex-end',
+}
+
+// Function: modelButtonStyle
+const modelButtonStyle = active => ({
+  minHeight: 40,
+  padding: '0 12px',
+  borderRadius: 8,
+  border: `1px solid ${active ? 'rgba(230,237,243,0.35)' : 'rgba(255,255,255,0.12)'}`,
+  background: active ? 'rgba(230,237,243,0.12)' : 'var(--card)',
+  color: active ? 'var(--text)' : 'var(--muted)',
+  fontSize: 13,
+  fontWeight: 800,
+})
+
+const selectedModelStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  gap: 16,
+  background: 'var(--card)',
+  border: '1px solid rgba(255,255,255,0.09)',
+  borderRadius: 8,
+  padding: '1rem 1.25rem',
   marginBottom: '1rem',
+  flexWrap: 'wrap',
+}
+
+const modelTitleStyle = {
+  fontFamily: 'var(--font-display)',
+  fontSize: 30,
+  lineHeight: 1,
+  color: 'var(--text)',
+}
+
+const scoreBadgeStyle = {
+  minWidth: 150,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 2,
+  background: 'var(--surface)',
+  border: '1px solid rgba(255,255,255,0.10)',
+  borderRadius: 8,
+  padding: '0.75rem 1rem',
+  fontSize: 22,
+  color: 'var(--accent)',
+}
+
+const cardStyle = {
+  background: 'var(--card)',
+  border: '1px solid rgba(255,255,255,0.09)',
+  borderRadius: 8,
+  padding: '1.25rem',
 }
 
 const metricsGridStyle = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-  gap: 16,
-  marginBottom: '1.5rem',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+  gap: 12,
+  marginBottom: '1rem',
 }
 
-const selectStyle = {
-  width: 260,
-  maxWidth: '100%',
-  padding: '10px 12px',
-  fontSize: 14,
-  background: 'var(--surface)',
-  border: '1px solid var(--border)',
-  borderRadius: 8,
+const labelStyle = {
+  fontSize: 11,
+  color: 'var(--muted)',
+  textTransform: 'uppercase',
+  letterSpacing: 1,
+  marginBottom: 8,
+  fontWeight: 800,
+}
+
+const metricValueStyle = {
+  fontFamily: 'var(--font-display)',
+  fontSize: 30,
+  lineHeight: 1,
   color: 'var(--text)',
-  outline: 'none',
+}
+
+const metricNoteStyle = {
+  color: 'var(--muted)',
+  fontSize: 12,
+  marginTop: 8,
 }
 
 const twoColumnStyle = {
   display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1.2fr) minmax(320px, 0.8fr)',
+  gridTemplateColumns: 'minmax(0, 1.15fr) minmax(320px, 0.85fr)',
   gap: 16,
+  marginBottom: '1rem',
+}
+
+const panelHeaderStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'flex-start',
+  gap: 12,
+  marginBottom: 14,
+  flexWrap: 'wrap',
+}
+
+const panelTitleStyle = {
+  fontSize: 13,
+  fontWeight: 800,
+  color: 'var(--text)',
+  textTransform: 'uppercase',
+  letterSpacing: 1,
+}
+
+const panelSubtitleStyle = {
+  color: 'var(--muted)',
+  fontSize: 13,
+  marginTop: 3,
+  maxWidth: 780,
 }
 
 const matrixGridStyle = {
@@ -259,18 +370,19 @@ const matrixGridStyle = {
 
 const matrixHeadStyle = {
   color: 'var(--muted)',
-  fontSize: 12,
+  fontSize: 11,
   textTransform: 'uppercase',
   letterSpacing: 1,
   padding: '0.75rem',
+  fontWeight: 800,
 }
 
 const matrixCellStyle = {
   minHeight: 86,
   borderRadius: 8,
   background: 'var(--surface)',
-  border: '1px solid var(--border)',
-  color: 'var(--success)',
+  border: '1px solid rgba(255,255,255,0.09)',
+  color: 'var(--accent)',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -283,12 +395,12 @@ const thStyle = {
   ...labelStyle,
   textAlign: 'left',
   padding: '0.75rem',
-  borderBottom: '1px solid var(--border)',
+  borderBottom: '1px solid rgba(255,255,255,0.09)',
 }
 
 const tdStyle = {
   padding: '0.85rem 0.75rem',
-  borderBottom: '1px solid var(--border)',
+  borderBottom: '1px solid rgba(255,255,255,0.09)',
   fontSize: 13,
 }
 

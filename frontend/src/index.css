@@ -158,6 +158,10 @@ button:disabled {
   .history-head {
     display: none !important;
   }
+
+  .accuracy-grid {
+    grid-template-columns: 1fr !important;
+  }
 }
 
 .app-shell {
