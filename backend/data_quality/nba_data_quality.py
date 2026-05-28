@@ -18,6 +18,24 @@ REQUIRED_COLUMNS = [
     "home_turnovers",
     "away_turnovers",
 ]
+OPTIONAL_NUMERIC_COLUMNS = [
+    "home_field_goals_made",
+    "away_field_goals_made",
+    "home_field_goals_attempted",
+    "away_field_goals_attempted",
+    "home_three_pointers_made",
+    "away_three_pointers_made",
+    "home_three_pointers_attempted",
+    "away_three_pointers_attempted",
+    "home_free_throws_attempted",
+    "away_free_throws_attempted",
+    "home_rebounds_offensive",
+    "away_rebounds_offensive",
+    "home_rebounds_defensive",
+    "away_rebounds_defensive",
+    "home_assists",
+    "away_assists",
+]
 CRITICAL_COLUMNS = REQUIRED_COLUMNS
 DUPLICATE_COLUMNS = ["date", "home_team", "away_team"]
 
@@ -60,14 +78,16 @@ def clean_dataframe(df, threshold_ratio=MISSING_VALUE_THRESHOLD_RATIO):
     total_rows = len(df)
 
     df["date"] = pd.to_datetime(df["date"], errors="coerce")
-    for column in [
+    numeric_columns = [
         "home_points",
         "away_points",
         "home_rebounds",
         "away_rebounds",
         "home_turnovers",
         "away_turnovers",
-    ]:
+    ] + [column for column in OPTIONAL_NUMERIC_COLUMNS if column in df.columns]
+
+    for column in numeric_columns:
         df[column] = pd.to_numeric(df[column], errors="coerce")
 
     critical_null_rows = int(df[CRITICAL_COLUMNS].isnull().any(axis=1).sum())

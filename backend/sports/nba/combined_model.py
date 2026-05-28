@@ -12,7 +12,6 @@ from xgboost import XGBClassifier
 
 from .train_model import (
     DEFAULT_SEASONS,
-    FEATURE_COLS,
     MODEL_DIR,
     build_feature_dataset,
     evaluate_baselines,
@@ -20,6 +19,7 @@ from .train_model import (
     load_data,
     print_metrics,
     prediction_metrics,
+    select_feature_cols,
     split_time_holdout,
     transform_nba_prediction_features,
 )
@@ -253,9 +253,9 @@ def main():
 
     print("Engineering features...")
     feature_df = build_feature_dataset(df)
-    X = feature_df[FEATURE_COLS]
+    feature_cols = select_feature_cols(feature_df)
+    X = feature_df[feature_cols]
     y = feature_df["home_win"]
-    feature_cols = FEATURE_COLS
     X_train, X_test, y_train, y_test = split_time_holdout(X, y)
 
     print("Training combined model...")
@@ -265,7 +265,7 @@ def main():
     evaluate_time_holdout(model, X_train, X_test, y_train, y_test)
     evaluate_base_models(X_train, X_test, y_train, y_test)
     evaluate_baselines(X_train, X_test, y_train, y_test)
-    evaluate_season_backtests(model, feature_df)
+    evaluate_season_backtests(model, feature_df, feature_cols)
 
     print("Saving combined model...")
     save_combined_model(model, feature_cols)

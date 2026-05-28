@@ -6,4 +6,5 @@ Azure/.env
 .azure-dotnet-bundle
 backend/.env
 backend/.venv
+backend/data/nba_boxscores_json/
 frontend/node_modules

@@ -4,6 +4,7 @@ import joblib
 import argparse
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 import requests
@@ -45,6 +46,7 @@ MODEL_DIR.mkdir(exist_ok=True)
 # =====================================================
 
 DATA_PATH = BACKEND_DIR / "data" / "nba_games.csv"
+BOXSCORE_CACHE_DIR = BACKEND_DIR / "data" / "nba_boxscores_json"
 NBA_SCHEDULE_URL = "https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json"
 NBA_BOXSCORE_URLS = [
     "https://nba-prod-us-east-1-mediaops-stats.s3.amazonaws.com/NBA/liveData/boxscore/boxscore_{game_id}.json",
@@ -74,20 +76,84 @@ REQUIRED_COLUMNS = [
     "away_turnovers",
 ]
 
-FEATURE_COLS = [
+OPTIONAL_BOXSCORE_COLUMNS = [
+    "game_id",
+    "home_field_goals_made",
+    "away_field_goals_made",
+    "home_field_goals_attempted",
+    "away_field_goals_attempted",
+    "home_three_pointers_made",
+    "away_three_pointers_made",
+    "home_three_pointers_attempted",
+    "away_three_pointers_attempted",
+    "home_free_throws_attempted",
+    "away_free_throws_attempted",
+    "home_rebounds_offensive",
+    "away_rebounds_offensive",
+    "home_rebounds_defensive",
+    "away_rebounds_defensive",
+    "home_assists",
+    "away_assists",
+]
+
+OPTIONAL_NUMERIC_COLUMNS = [
+    column for column in OPTIONAL_BOXSCORE_COLUMNS
+    if column != "game_id"
+]
+
+DATA_COLUMNS = REQUIRED_COLUMNS + OPTIONAL_BOXSCORE_COLUMNS
+
+BASE_FEATURE_COLS = [
     "home_points_last5",
     "away_points_last5",
+    "home_allowed_last5",
+    "away_allowed_last5",
+    "home_point_diff_last5",
+    "away_point_diff_last5",
+    "point_diff_gap",
     "home_rebounds_last5",
     "away_rebounds_last5",
+    "rebound_diff_last5",
     "home_turnovers_last5",
     "away_turnovers_last5",
+    "turnover_diff_last5",
     "home_win_pct_last10",
     "away_win_pct_last10",
+    "win_pct_diff_last10",
     "home_rest_days",
     "away_rest_days",
+    "rest_diff",
+    "home_is_back_to_back",
+    "away_is_back_to_back",
     "home_elo",
     "away_elo",
+    "elo_diff",
 ]
+
+ADVANCED_METRIC_NAMES = [
+    "off_rating",
+    "def_rating",
+    "net_rating",
+    "pace",
+    "efg_pct",
+    "ts_pct",
+    "oreb_pct",
+    "dreb_pct",
+    "ast_ratio",
+    "tov_pct",
+]
+
+ADVANCED_FEATURE_COLS = [
+    feature
+    for metric in ADVANCED_METRIC_NAMES
+    for feature in (
+        f"home_{metric}_last5",
+        f"away_{metric}_last5",
+        f"{metric}_diff_last5",
+    )
+]
+
+FEATURE_COLS = BASE_FEATURE_COLS + ADVANCED_FEATURE_COLS
 
 TEAM_NAME_TO_CODE = {
     "Atlanta Hawks": "ATL",
@@ -177,13 +243,24 @@ def clean_nba_games(df: pd.DataFrame) -> pd.DataFrame:
         "away_rebounds",
         "home_turnovers",
         "away_turnovers",
-    ]
+    ] + [column for column in OPTIONAL_NUMERIC_COLUMNS if column in df.columns]
     for column in numeric_cols:
         df[column] = pd.to_numeric(df[column], errors="coerce")
 
     df = df.dropna(subset=REQUIRED_COLUMNS)
     df = df.sort_values("date").reset_index(drop=True)
     return df
+
+
+def stat_number(stats, key):
+    value = stats.get(key)
+    if value in (None, ""):
+        return np.nan
+
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return np.nan
 
 
 def boxscore_to_training_row(box_game):
@@ -196,6 +273,7 @@ def boxscore_to_training_row(box_game):
         return None
 
     return {
+        "game_id": box_game.get("gameId"),
         "date": box_game.get("gameEt", box_game.get("gameTimeLocal", ""))[:10],
         "home_team": home_team["teamTricode"],
         "away_team": away_team["teamTricode"],
@@ -205,6 +283,22 @@ def boxscore_to_training_row(box_game):
         "away_rebounds": int(away_stats["reboundsTotal"]),
         "home_turnovers": int(home_stats["turnoversTotal"]),
         "away_turnovers": int(away_stats["turnoversTotal"]),
+        "home_field_goals_made": stat_number(home_stats, "fieldGoalsMade"),
+        "away_field_goals_made": stat_number(away_stats, "fieldGoalsMade"),
+        "home_field_goals_attempted": stat_number(home_stats, "fieldGoalsAttempted"),
+        "away_field_goals_attempted": stat_number(away_stats, "fieldGoalsAttempted"),
+        "home_three_pointers_made": stat_number(home_stats, "threePointersMade"),
+        "away_three_pointers_made": stat_number(away_stats, "threePointersMade"),
+        "home_three_pointers_attempted": stat_number(home_stats, "threePointersAttempted"),
+        "away_three_pointers_attempted": stat_number(away_stats, "threePointersAttempted"),
+        "home_free_throws_attempted": stat_number(home_stats, "freeThrowsAttempted"),
+        "away_free_throws_attempted": stat_number(away_stats, "freeThrowsAttempted"),
+        "home_rebounds_offensive": stat_number(home_stats, "reboundsOffensive"),
+        "away_rebounds_offensive": stat_number(away_stats, "reboundsOffensive"),
+        "home_rebounds_defensive": stat_number(home_stats, "reboundsDefensive"),
+        "away_rebounds_defensive": stat_number(away_stats, "reboundsDefensive"),
+        "home_assists": stat_number(home_stats, "assists"),
+        "away_assists": stat_number(away_stats, "assists"),
     }
 
 
@@ -214,6 +308,74 @@ def season_code(season: str) -> str:
 
 def game_id_for_regular_season(season: str, game_number: int) -> str:
     return f"002{season_code(season)}{game_number:05d}"
+
+
+def boxscore_cache_path(game_id):
+    return BOXSCORE_CACHE_DIR / f"{game_id}.json"
+
+
+def load_cached_boxscore(game_id):
+    cache_path = boxscore_cache_path(game_id)
+    if not cache_path.exists():
+        return None
+
+    try:
+        with open(cache_path) as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return None
+
+
+def save_cached_boxscore(game_id, payload):
+    BOXSCORE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(boxscore_cache_path(game_id), "w") as file:
+        json.dump(payload, file)
+
+
+def fetch_cdn_boxscore_payload(game_id, timeout=12, use_cache=True):
+    if use_cache:
+        cached_payload = load_cached_boxscore(game_id)
+        if cached_payload:
+            return cached_payload, "cache"
+
+    last_error = None
+    for url_template in NBA_BOXSCORE_URLS:
+        url = url_template.format(game_id=game_id)
+        try:
+            response = requests.get(url, headers=NBA_CDN_HEADERS, timeout=timeout)
+        except RequestException as exc:
+            last_error = exc
+            continue
+
+        if response.status_code == 404:
+            return None, "missing"
+        if not response.ok:
+            continue
+
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            last_error = exc
+            continue
+
+        if use_cache:
+            save_cached_boxscore(game_id, payload)
+        return payload, "fetched"
+
+    return None, f"error: {last_error}"
+
+
+def fetch_cdn_training_row(season, game_number, timeout=12, use_cache=True):
+    game_id = game_id_for_regular_season(season, game_number)
+    payload, status = fetch_cdn_boxscore_payload(
+        game_id,
+        timeout=timeout,
+        use_cache=use_cache,
+    )
+    if not payload:
+        return game_number, None, status
+
+    return game_number, boxscore_to_training_row(payload.get("game", {})), status
 
 
 def save_games_csv(df):
@@ -274,7 +436,7 @@ def fetch_games_from_live_boxscores(max_games=400, timeout=20):
         if row:
             rows.append(row)
 
-    df = pd.DataFrame(rows, columns=REQUIRED_COLUMNS)
+    df = pd.DataFrame(rows, columns=DATA_COLUMNS)
     if df.empty:
         raise ValueError("NBA Live box score fallback returned no completed games.")
 
@@ -287,59 +449,64 @@ def fetch_games_from_cdn_boxscores(
     timeout=12,
     pause_seconds=0.03,
     stop_after_consecutive_misses=120,
+    max_workers=8,
+    use_cache=True,
 ):
     rows = []
 
     for season in seasons:
-        print(f"Fetching {season} boxscores from NBA CDN...")
+        print(
+            f"Fetching {season} boxscores from NBA CDN/S3 "
+            f"with {max_workers} worker(s)..."
+        )
         season_rows = []
-        consecutive_misses = 0
+        consecutive_empty_results = 0
+        cached_results = 0
+        fetched_results = 0
+        chunk_size = max(max_workers * 10, stop_after_consecutive_misses)
 
-        for game_number in range(1, max_game_id + 1):
-            game_id = game_id_for_regular_season(season, game_number)
-            response = None
+        for chunk_start in range(1, max_game_id + 1, chunk_size):
+            chunk_end = min(chunk_start + chunk_size - 1, max_game_id)
+            game_numbers = range(chunk_start, chunk_end + 1)
 
-            for url_template in NBA_BOXSCORE_URLS:
-                url = url_template.format(game_id=game_id)
-                try:
-                    response = requests.get(url, headers=NBA_CDN_HEADERS, timeout=timeout)
-                except RequestException as exc:
-                    response = None
-                    last_error = exc
-                    continue
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                chunk_results = list(
+                    executor.map(
+                        lambda game_number: fetch_cdn_training_row(
+                            season,
+                            game_number,
+                            timeout=timeout,
+                            use_cache=use_cache,
+                        ),
+                        game_numbers,
+                    )
+                )
 
-                if response.ok or response.status_code == 404:
-                    break
-
-            if response is None:
-                consecutive_misses += 1
-                if game_number == 1 or consecutive_misses % 25 == 0:
-                    print(f"Skipping {game_id} after boxscore request error: {last_error}")
-                continue
-
-            if response.status_code == 404:
-                consecutive_misses += 1
-            elif response.ok:
-                try:
-                    payload = response.json()
-                except ValueError:
-                    consecutive_misses += 1
-                    continue
-
-                row = boxscore_to_training_row(payload.get("game", {}))
+            chunk_results.sort(key=lambda result: result[0])
+            chunk_rows = []
+            for _, row, status in chunk_results:
                 if row:
-                    season_rows.append(row)
-                    consecutive_misses = 0
+                    chunk_rows.append(row)
+                if status == "cache":
+                    cached_results += 1
+                elif status == "fetched":
+                    fetched_results += 1
+
+            season_rows.extend(chunk_rows)
+            if chunk_rows:
+                consecutive_empty_results = 0
             else:
-                consecutive_misses += 1
+                consecutive_empty_results += len(chunk_results)
 
-            if game_number % 100 == 0:
-                print(f"{season}: scanned {game_number} game IDs, found {len(season_rows)} games...")
+            print(
+                f"{season}: scanned {chunk_end} game IDs, found {len(season_rows)} games "
+                f"(cached {cached_results}, fetched {fetched_results})..."
+            )
 
-            if season_rows and consecutive_misses >= stop_after_consecutive_misses:
+            if season_rows and consecutive_empty_results >= stop_after_consecutive_misses:
                 print(
-                    f"{season}: stopping after {consecutive_misses} consecutive missing "
-                    f"game IDs at {game_id}."
+                    f"{season}: stopping after {consecutive_empty_results} consecutive "
+                    f"empty game IDs at {game_id_for_regular_season(season, chunk_end)}."
                 )
                 break
 
@@ -349,7 +516,7 @@ def fetch_games_from_cdn_boxscores(
         print(f"{season}: fetched {len(season_rows)} completed regular-season games from CDN.")
         rows.extend(season_rows)
 
-    df = pd.DataFrame(rows, columns=REQUIRED_COLUMNS)
+    df = pd.DataFrame(rows, columns=DATA_COLUMNS)
     if df.empty:
         raise ValueError("NBA CDN boxscore fallback returned no completed games.")
 
@@ -364,9 +531,18 @@ def fetch_games_from_nba_api(
     timeout=30,
     max_games=400,
     source="auto",
+    fetch_workers=8,
+    use_boxscore_cache=True,
 ):
     if source == "cdn":
-        return fetch_games_from_cdn_boxscores(seasons=seasons, max_game_id=max_games)
+        return save_games_csv(
+            fetch_games_from_cdn_boxscores(
+                seasons=seasons,
+                max_game_id=max_games,
+                max_workers=fetch_workers,
+                use_cache=use_boxscore_cache,
+            )
+        )
 
     try:
         from nba_api.stats.endpoints import leaguegamelog
@@ -406,6 +582,8 @@ def fetch_games_from_nba_api(
                                     fetch_games_from_cdn_boxscores(
                                         seasons=[season],
                                         max_game_id=max_games,
+                                        max_workers=fetch_workers,
+                                        use_cache=use_boxscore_cache,
                                     )
                                 )
                             except ValueError as fallback_exc:
@@ -444,6 +622,7 @@ def fetch_games_from_nba_api(
             away = away_rows.iloc[0]
 
             games.append({
+                "game_id": home["GAME_ID"],
                 "date": home["GAME_DATE"],
                 "home_team": home["TEAM_ABBREVIATION"],
                 "away_team": away["TEAM_ABBREVIATION"],
@@ -458,7 +637,7 @@ def fetch_games_from_nba_api(
     if cdn_frames:
         games.extend(pd.concat(cdn_frames, ignore_index=True).to_dict(orient="records"))
 
-    df = pd.DataFrame(games, columns=REQUIRED_COLUMNS)
+    df = pd.DataFrame(games, columns=DATA_COLUMNS)
     if df.empty:
         raise ValueError("nba_api returned no completed games for the requested seasons.")
 
@@ -478,7 +657,7 @@ def fetch_todays_completed_games(timeout=30):
         todays_scoreboard = scoreboard.ScoreBoard(timeout=timeout).get_dict()
     except RequestException as exc:
         print(f"Could not fetch today's NBA scoreboard: {exc}")
-        return pd.DataFrame(columns=REQUIRED_COLUMNS)
+        return pd.DataFrame(columns=DATA_COLUMNS)
 
     games = todays_scoreboard.get("scoreboard", {}).get("games", [])
     completed_games = [game for game in games if game.get("gameStatus") == 3]
@@ -504,7 +683,7 @@ def fetch_todays_completed_games(timeout=30):
         if row:
             rows.append(row)
 
-    return pd.DataFrame(rows, columns=REQUIRED_COLUMNS)
+    return pd.DataFrame(rows, columns=DATA_COLUMNS)
 
 
 def add_todays_completed_games(df):
@@ -536,9 +715,17 @@ def load_data(
     include_today=True,
     max_games=400,
     fetch_source="auto",
+    fetch_workers=8,
+    use_boxscore_cache=True,
 ):
     if refresh_data or not DATA_PATH.exists() or DATA_PATH.stat().st_size == 0:
-        df = fetch_games_from_nba_api(seasons=seasons, max_games=max_games, source=fetch_source)
+        df = fetch_games_from_nba_api(
+            seasons=seasons,
+            max_games=max_games,
+            source=fetch_source,
+            fetch_workers=fetch_workers,
+            use_boxscore_cache=use_boxscore_cache,
+        )
         if include_today:
             df = add_todays_completed_games(df)
         cleaned_df, _ = clean_nba_dataframe(df)
@@ -552,7 +739,12 @@ def load_data(
 
     if df.empty:
         print(f"{DATA_PATH} has no game rows; fetching data from nba_api...")
-        df = fetch_games_from_nba_api(seasons=seasons, source=fetch_source)
+        df = fetch_games_from_nba_api(
+            seasons=seasons,
+            source=fetch_source,
+            fetch_workers=fetch_workers,
+            use_boxscore_cache=use_boxscore_cache,
+        )
 
     df = clean_nba_games(df)
 
@@ -565,6 +757,131 @@ def load_data(
     cleaned_df, _ = clean_nba_dataframe(df)
     save_cleaned_nba_data(cleaned_df)
     return cleaned_df
+
+
+def audit_nba_data(df, label="NBA data"):
+    df = df.copy()
+    print(f"\n===== {label.upper()} AUDIT =====")
+    print(f"Rows: {len(df)}")
+
+    missing_columns = sorted(set(REQUIRED_COLUMNS) - set(df.columns))
+    if missing_columns:
+        print(f"Missing required columns: {missing_columns}")
+        return
+
+    df["date"] = pd.to_datetime(df["date"], errors="coerce")
+    numeric_cols = [
+        "home_points",
+        "away_points",
+        "home_rebounds",
+        "away_rebounds",
+        "home_turnovers",
+        "away_turnovers",
+    ] + [column for column in OPTIONAL_NUMERIC_COLUMNS if column in df.columns]
+    for column in numeric_cols:
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+
+    nulls = df[REQUIRED_COLUMNS].isnull().sum()
+    duplicate_games = df.duplicated(subset=["date", "home_team", "away_team"]).sum()
+    same_team_rows = (df["home_team"] == df["away_team"]).sum()
+    negative_stat_rows = (df[numeric_cols] < 0).any(axis=1).sum()
+    zero_score_rows = ((df["home_points"] <= 0) | (df["away_points"] <= 0)).sum()
+    future_rows = (df["date"] > pd.Timestamp.today().normalize()).sum()
+
+    print(f"Date range: {df['date'].min()} to {df['date'].max()}")
+    print(f"Total required-field nulls: {int(nulls.sum())}")
+    print(f"Duplicate games: {int(duplicate_games)}")
+    print(f"Same home/away team rows: {int(same_team_rows)}")
+    print(f"Negative-stat rows: {int(negative_stat_rows)}")
+    print(f"Zero-score rows: {int(zero_score_rows)}")
+    print(f"Future-dated rows: {int(future_rows)}")
+    available_optional = [column for column in OPTIONAL_NUMERIC_COLUMNS if column in df.columns]
+    optional_coverage = (
+        float(df[available_optional].notna().mean().mean())
+        if available_optional else 0.0
+    )
+    print(f"Optional advanced boxscore columns present: {len(available_optional)}/{len(OPTIONAL_NUMERIC_COLUMNS)}")
+    print(f"Optional advanced boxscore value coverage: {optional_coverage:.1%}")
+
+    season_counts = df["date"].map(nba_season_label).value_counts().sort_index()
+    print("Season counts:")
+    print(season_counts.to_string())
+
+    issue_count = int(
+        nulls.sum()
+        + duplicate_games
+        + same_team_rows
+        + negative_stat_rows
+        + zero_score_rows
+        + future_rows
+    )
+    print(f"Audit status: {'PASS' if issue_count == 0 else 'WARN'}")
+
+
+def select_feature_cols(feature_df):
+    active_cols = list(BASE_FEATURE_COLS)
+    enabled_advanced = []
+
+    for column in ADVANCED_FEATURE_COLS:
+        if column in feature_df.columns and feature_df[column].notna().any():
+            enabled_advanced.append(column)
+
+    if enabled_advanced:
+        active_cols.extend(enabled_advanced)
+
+    return active_cols
+
+
+def audit_feature_dataset(feature_df, feature_cols=None):
+    feature_cols = feature_cols or select_feature_cols(feature_df)
+    print("\n===== NBA FEATURE / LEAKAGE AUDIT =====")
+    target_columns = {"home_win"}
+    current_game_columns = {
+        "home_points",
+        "away_points",
+        "home_rebounds",
+        "away_rebounds",
+        "home_turnovers",
+        "away_turnovers",
+    }
+    feature_set = set(feature_cols)
+    forbidden_features = sorted((target_columns | current_game_columns).intersection(feature_set))
+
+    feature_nulls = int(feature_df[feature_cols].isnull().sum().sum())
+    feature_infs = int(np.isinf(feature_df[feature_cols].to_numpy()).sum())
+    duplicate_games = int(feature_df.duplicated(subset=["date", "home_team", "away_team"]).sum())
+    monotonic_dates = bool(feature_df["date"].is_monotonic_increasing)
+    trainable_rows = len(feature_df)
+
+    prior_home_counts = feature_df.groupby("home_team").cumcount()
+    prior_away_counts = feature_df.groupby("away_team").cumcount()
+    insufficient_prior_rows = int(((prior_home_counts < 5) | (prior_away_counts < 5)).sum())
+
+    print(f"Trainable feature rows: {trainable_rows}")
+    advanced_count = len([column for column in feature_cols if column in ADVANCED_FEATURE_COLS])
+
+    print(f"Feature columns: {len(feature_cols)}")
+    print(f"Advanced boxscore feature columns enabled: {advanced_count}")
+    print(f"Feature nulls: {feature_nulls}")
+    print(f"Feature infinities: {feature_infs}")
+    print(f"Duplicate feature games: {duplicate_games}")
+    print(f"Dates monotonic increasing: {monotonic_dates}")
+    print(f"Forbidden target/current-game features included: {forbidden_features}")
+    print(
+        "First retained rows per team after rolling-window drop "
+        f"(informational, not a leakage failure): {insufficient_prior_rows}"
+    )
+    print("Feature seasons:")
+    print(feature_df["season"].value_counts().sort_index().to_string())
+
+    issue_count = (
+        feature_nulls
+        + feature_infs
+        + duplicate_games
+        + len(forbidden_features)
+        + (0 if monotonic_dates else 1)
+    )
+    print(f"Leakage audit status: {'PASS' if issue_count == 0 else 'WARN'}")
 
 
 # =====================================================
@@ -582,6 +899,62 @@ def add_target(df):
     df["home_win"] = (
         df["home_points"] > df["away_points"]
     ).astype(int)
+
+    return df
+
+
+def safe_divide(numerator, denominator):
+    numerator = pd.to_numeric(numerator, errors="coerce")
+    denominator = pd.to_numeric(denominator, errors="coerce")
+    return numerator.div(denominator.replace(0, np.nan))
+
+
+def has_boxscore_advanced_stats(df):
+    available_columns = [column for column in OPTIONAL_NUMERIC_COLUMNS if column in df.columns]
+    if len(available_columns) != len(OPTIONAL_NUMERIC_COLUMNS):
+        return False
+
+    return bool(df[available_columns].notna().any(axis=1).any())
+
+
+def add_game_advanced_stats(df):
+    df = df.copy()
+
+    for column in OPTIONAL_NUMERIC_COLUMNS:
+        if column not in df.columns:
+            df[column] = np.nan
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+
+    for side, opponent in (("home", "away"), ("away", "home")):
+        points = df[f"{side}_points"]
+        opp_points = df[f"{opponent}_points"]
+        fga = df[f"{side}_field_goals_attempted"]
+        opp_fga = df[f"{opponent}_field_goals_attempted"]
+        fgm = df[f"{side}_field_goals_made"]
+        three_pm = df[f"{side}_three_pointers_made"]
+        fta = df[f"{side}_free_throws_attempted"]
+        opp_fta = df[f"{opponent}_free_throws_attempted"]
+        oreb = df[f"{side}_rebounds_offensive"]
+        opp_oreb = df[f"{opponent}_rebounds_offensive"]
+        dreb = df[f"{side}_rebounds_defensive"]
+        opp_dreb = df[f"{opponent}_rebounds_defensive"]
+        assists = df[f"{side}_assists"]
+        turnovers = df[f"{side}_turnovers"]
+        opp_turnovers = df[f"{opponent}_turnovers"]
+
+        possessions = fga + (0.44 * fta) - oreb + turnovers
+        opp_possessions = opp_fga + (0.44 * opp_fta) - opp_oreb + opp_turnovers
+
+        df[f"{side}_off_rating"] = safe_divide(points * 100, possessions)
+        df[f"{side}_def_rating"] = safe_divide(opp_points * 100, opp_possessions)
+        df[f"{side}_net_rating"] = df[f"{side}_off_rating"] - df[f"{side}_def_rating"]
+        df[f"{side}_pace"] = (possessions + opp_possessions) / 2
+        df[f"{side}_efg_pct"] = safe_divide(fgm + (0.5 * three_pm), fga)
+        df[f"{side}_ts_pct"] = safe_divide(points, 2 * (fga + (0.44 * fta)))
+        df[f"{side}_oreb_pct"] = safe_divide(oreb, oreb + opp_dreb)
+        df[f"{side}_dreb_pct"] = safe_divide(dreb, dreb + opp_oreb)
+        df[f"{side}_ast_ratio"] = safe_divide(assists * 100, possessions)
+        df[f"{side}_tov_pct"] = safe_divide(turnovers, possessions)
 
     return df
 
@@ -612,6 +985,29 @@ def add_rolling_features(df, window=5):
             df.groupby("away_team")[away_col]
             .transform(lambda x: x.shift(1).rolling(window).mean())
         )
+
+    df[f"home_allowed_last{window}"] = (
+        df.groupby("home_team")["away_points"]
+        .transform(lambda x: x.shift(1).rolling(window).mean())
+    )
+    df[f"away_allowed_last{window}"] = (
+        df.groupby("away_team")["home_points"]
+        .transform(lambda x: x.shift(1).rolling(window).mean())
+    )
+
+    if has_boxscore_advanced_stats(df):
+        for metric in ADVANCED_METRIC_NAMES:
+            home_col = f"home_{metric}"
+            away_col = f"away_{metric}"
+
+            df[f"home_{metric}_last{window}"] = (
+                df.groupby("home_team")[home_col]
+                .transform(lambda x: x.shift(1).rolling(window).mean())
+            )
+            df[f"away_{metric}_last{window}"] = (
+                df.groupby("away_team")[away_col]
+                .transform(lambda x: x.shift(1).rolling(window).mean())
+            )
 
     return df
 
@@ -679,6 +1075,27 @@ def add_rest_days(df):
 
     df["home_rest_days"] = home_rest
     df["away_rest_days"] = away_rest
+
+    return df
+
+
+def add_matchup_features(df):
+    df["home_point_diff_last5"] = df["home_points_last5"] - df["home_allowed_last5"]
+    df["away_point_diff_last5"] = df["away_points_last5"] - df["away_allowed_last5"]
+    df["point_diff_gap"] = df["home_point_diff_last5"] - df["away_point_diff_last5"]
+    df["rebound_diff_last5"] = df["home_rebounds_last5"] - df["away_rebounds_last5"]
+    df["turnover_diff_last5"] = df["home_turnovers_last5"] - df["away_turnovers_last5"]
+    df["win_pct_diff_last10"] = df["home_win_pct_last10"] - df["away_win_pct_last10"]
+    df["rest_diff"] = df["home_rest_days"] - df["away_rest_days"]
+    df["home_is_back_to_back"] = (df["home_rest_days"] <= 1).astype(int)
+    df["away_is_back_to_back"] = (df["away_rest_days"] <= 1).astype(int)
+    df["elo_diff"] = df["home_elo"] - df["away_elo"]
+
+    for metric in ADVANCED_METRIC_NAMES:
+        home_col = f"home_{metric}_last5"
+        away_col = f"away_{metric}_last5"
+        if home_col in df.columns and away_col in df.columns:
+            df[f"{metric}_diff_last5"] = df[home_col] - df[away_col]
 
     return df
 
@@ -752,17 +1169,20 @@ def calculate_latest_elo_ratings(df, k=20, initial_rating=1500):
 # =====================================================
 
 
-def build_feature_dataset(df):
+def build_feature_dataset(df, feature_cols=None):
     original_rows = len(df)
 
     df = clean_nba_games(df)
     df = add_target(df)
+    df = add_game_advanced_stats(df)
     df = add_rolling_features(df)
     df = add_winrate_features(df)
     df = add_rest_days(df)
     df = add_elo_ratings(df)
+    df = add_matchup_features(df)
 
-    df = df.dropna(subset=FEATURE_COLS + ["home_win"]).reset_index(drop=True)
+    active_feature_cols = feature_cols or select_feature_cols(df)
+    df = df.dropna(subset=active_feature_cols + ["home_win"]).reset_index(drop=True)
 
     if df.empty:
         raise ValueError(
@@ -778,9 +1198,10 @@ def build_feature_dataset(df):
 
 def transform_nba_training_data(df):
     dataset = build_feature_dataset(df)
-    X = dataset[FEATURE_COLS]
+    feature_cols = select_feature_cols(dataset)
+    X = dataset[feature_cols]
     y = dataset["home_win"]
-    return X, y, FEATURE_COLS
+    return X, y, feature_cols
 
 
 def transform_nba_prediction_features(df, home_team, away_team, feature_cols=None):
@@ -788,7 +1209,8 @@ def transform_nba_prediction_features(df, home_team, away_team, feature_cols=Non
     if df.empty:
         raise ValueError("NBA game data is empty. Refresh model data first.")
 
-    feature_cols = feature_cols or FEATURE_COLS
+    feature_cols = feature_cols or BASE_FEATURE_COLS
+    df = add_game_advanced_stats(df)
     home = team_code(home_team)
     away = team_code(away_team)
     teams = set(df["home_team"]).union(df["away_team"])
@@ -814,6 +1236,8 @@ def transform_nba_prediction_features(df, home_team, away_team, feature_cols=Non
     features = {
         "home_points_last5": home_games.tail(5)["home_points"].mean(),
         "away_points_last5": away_games.tail(5)["away_points"].mean(),
+        "home_allowed_last5": home_games.tail(5)["away_points"].mean(),
+        "away_allowed_last5": away_games.tail(5)["home_points"].mean(),
         "home_rebounds_last5": home_games.tail(5)["home_rebounds"].mean(),
         "away_rebounds_last5": away_games.tail(5)["away_rebounds"].mean(),
         "home_turnovers_last5": home_games.tail(5)["home_turnovers"].mean(),
@@ -825,6 +1249,52 @@ def transform_nba_prediction_features(df, home_team, away_team, feature_cols=Non
         "home_elo": ratings.get(home, 1500),
         "away_elo": ratings.get(away, 1500),
     }
+    features.update({
+        "home_point_diff_last5": features["home_points_last5"] - features["home_allowed_last5"],
+        "away_point_diff_last5": features["away_points_last5"] - features["away_allowed_last5"],
+        "point_diff_gap": (
+            features["home_points_last5"] - features["home_allowed_last5"]
+            - (features["away_points_last5"] - features["away_allowed_last5"])
+        ),
+        "rebound_diff_last5": features["home_rebounds_last5"] - features["away_rebounds_last5"],
+        "turnover_diff_last5": features["home_turnovers_last5"] - features["away_turnovers_last5"],
+        "win_pct_diff_last10": features["home_win_pct_last10"] - features["away_win_pct_last10"],
+        "rest_diff": features["home_rest_days"] - features["away_rest_days"],
+        "home_is_back_to_back": int(features["home_rest_days"] <= 1),
+        "away_is_back_to_back": int(features["away_rest_days"] <= 1),
+        "elo_diff": features["home_elo"] - features["away_elo"],
+    })
+
+    for metric in ADVANCED_METRIC_NAMES:
+        advanced_home_col = f"home_{metric}"
+        advanced_away_col = f"away_{metric}"
+        feature_home_col = f"home_{metric}_last5"
+        feature_away_col = f"away_{metric}_last5"
+        feature_diff_col = f"{metric}_diff_last5"
+
+        if not {
+            feature_home_col,
+            feature_away_col,
+            feature_diff_col,
+        }.intersection(feature_cols):
+            continue
+
+        home_value = home_games.tail(5)[advanced_home_col].mean()
+        away_value = away_games.tail(5)[advanced_away_col].mean()
+        features[feature_home_col] = home_value
+        features[feature_away_col] = away_value
+        features[feature_diff_col] = home_value - away_value
+
+    missing_feature_values = [
+        column for column in feature_cols
+        if column not in features or pd.isna(features[column])
+    ]
+    if missing_feature_values:
+        raise ValueError(
+            "Prediction data is missing values for trained NBA feature(s): "
+            + ", ".join(missing_feature_values)
+            + ". Refresh NBA data so the saved boxscore stats match the model schema."
+        )
 
     return pd.DataFrame([features])[feature_cols]
 
@@ -1043,7 +1513,8 @@ def evaluate_baselines(X_train, X_test, y_train, y_test):
     print_metrics("Elo favorite", prediction_metrics(y_test, elo_preds, elo_probs))
 
 
-def evaluate_season_backtests(model_template, feature_df):
+def evaluate_season_backtests(model_template, feature_df, feature_cols=None):
+    feature_cols = feature_cols or select_feature_cols(feature_df)
     seasons = sorted(feature_df["season"].unique())
     results = []
 
@@ -1056,9 +1527,9 @@ def evaluate_season_backtests(model_template, feature_df):
             continue
 
         model = clone(model_template)
-        X_train = train_df[FEATURE_COLS]
+        X_train = train_df[feature_cols]
         y_train = train_df["home_win"]
-        X_test = test_df[FEATURE_COLS]
+        X_test = test_df[feature_cols]
         y_test = test_df["home_win"]
 
         model.fit(X_train, y_train)
@@ -1183,6 +1654,17 @@ def parse_args():
         default="auto",
         help="Use stats.nba.com, public NBA CDN boxscores, or auto fallback.",
     )
+    parser.add_argument(
+        "--fetch-workers",
+        type=int,
+        default=8,
+        help="Parallel workers for NBA CDN/S3 boxscore fetching.",
+    )
+    parser.add_argument(
+        "--no-boxscore-cache",
+        action="store_true",
+        help="Disable local JSON boxscore cache while fetching NBA CDN/S3 data.",
+    )
     return parser.parse_args()
 
 
@@ -1196,13 +1678,27 @@ def main():
         include_today=not args.skip_today,
         max_games=args.max_games,
         fetch_source=args.fetch_source,
+        fetch_workers=max(args.fetch_workers, 1),
+        use_boxscore_cache=not args.no_boxscore_cache,
     )
+    if DATA_PATH.exists():
+        raw_df = pd.read_csv(DATA_PATH)
+        audit_nba_data(raw_df, "raw NBA CSV on disk")
+    audit_nba_data(df, "cleaned NBA data")
+    if DATA_PATH.exists():
+        raw_dates = pd.to_datetime(raw_df["date"], errors="coerce")
+        if len(raw_df) != len(df) or raw_dates.min() != df["date"].min() or raw_dates.max() != df["date"].max():
+            print(
+                "\nNOTE: raw nba_games.csv differs from the cleaned training data. "
+                "Training uses backend/data/cleaned/nba_games_clean.csv."
+            )
 
     print("Engineering features...")
     feature_df = build_feature_dataset(df)
-    X = feature_df[FEATURE_COLS]
+    feature_cols = select_feature_cols(feature_df)
+    audit_feature_dataset(feature_df, feature_cols)
+    X = feature_df[feature_cols]
     y = feature_df["home_win"]
-    feature_cols = FEATURE_COLS
     X_train, X_val, X_test, y_train, y_val, y_test = split_train_validation_test(X, y)
     print(
         "Time split rows | "
@@ -1219,7 +1715,7 @@ def main():
     evaluate_baselines(X_train, X_val, y_train, y_val)
     evaluate_split(model, X_test, y_test, "FINAL TEST PERFORMANCE")
     evaluate_baselines(pd.concat([X_train, X_val]), X_test, pd.concat([y_train, y_val]), y_test)
-    evaluate_season_backtests(model, feature_df)
+    evaluate_season_backtests(model, feature_df, feature_cols)
 
     print("Saving model...")
     final_model = clone(model)
