@@ -35,6 +35,8 @@ OPTIONAL_NUMERIC_COLUMNS = [
     "away_rebounds_defensive",
     "home_assists",
     "away_assists",
+    "home_minutes",
+    "away_minutes",
 ]
 CRITICAL_COLUMNS = REQUIRED_COLUMNS
 DUPLICATE_COLUMNS = ["date", "home_team", "away_team"]

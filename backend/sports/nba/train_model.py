@@ -94,6 +94,8 @@ OPTIONAL_BOXSCORE_COLUMNS = [
     "away_rebounds_defensive",
     "home_assists",
     "away_assists",
+    "home_minutes",
+    "away_minutes",
 ]
 
 OPTIONAL_NUMERIC_COLUMNS = [
@@ -130,6 +132,67 @@ BASE_FEATURE_COLS = [
     "elo_diff",
 ]
 
+SPLIT_FEATURE_COLS = [
+    "home_home_points_last5",
+    "away_away_points_last5",
+    "home_home_allowed_last5",
+    "away_away_allowed_last5",
+    "home_home_point_diff_last5",
+    "away_away_point_diff_last5",
+    "venue_point_diff_gap",
+]
+
+SCHEDULE_FEATURE_COLS = [
+    "home_games_3in4",
+    "away_games_3in4",
+    "home_games_4in6",
+    "away_games_4in6",
+    "home_prev_game_overtime",
+    "away_prev_game_overtime",
+    "home_home_stand_length",
+    "away_road_trip_length",
+    "home_consecutive_road_games",
+    "away_consecutive_road_games",
+    "home_travel_miles",
+    "away_travel_miles",
+    "travel_miles_diff",
+    "home_timezone_change",
+    "away_timezone_change",
+    "timezone_change_diff",
+    "game_altitude_ft",
+    "home_altitude_change_ft",
+    "away_altitude_change_ft",
+    "altitude_change_diff",
+]
+
+OPPONENT_STRENGTH_FEATURE_COLS = [
+    "home_margin_last5",
+    "away_margin_last5",
+    "margin_diff_last5",
+    "home_opponent_elo_last5",
+    "away_opponent_elo_last5",
+    "opponent_elo_diff_last5",
+    "home_strength_adjusted_margin_last5",
+    "away_strength_adjusted_margin_last5",
+    "strength_adjusted_margin_diff_last5",
+]
+
+SEASON_TIMING_FEATURE_COLS = [
+    "season_month",
+    "season_progress",
+    "is_late_season",
+    "is_post_all_star",
+]
+
+BASIC_CONSISTENCY_FEATURE_COLS = [
+    "home_points_std_last10",
+    "away_points_std_last10",
+    "points_consistency_diff",
+    "home_margin_std_last10",
+    "away_margin_std_last10",
+    "margin_consistency_diff",
+]
+
 ADVANCED_METRIC_NAMES = [
     "off_rating",
     "def_rating",
@@ -153,7 +216,25 @@ ADVANCED_FEATURE_COLS = [
     )
 ]
 
-FEATURE_COLS = BASE_FEATURE_COLS + ADVANCED_FEATURE_COLS
+ADVANCED_CONTEXT_FEATURE_COLS = [
+    "home_opponent_def_rating_last5",
+    "away_opponent_def_rating_last5",
+    "opponent_def_rating_diff_last5",
+    "home_net_rating_std_last10",
+    "away_net_rating_std_last10",
+    "net_rating_consistency_diff",
+]
+
+ALWAYS_ON_FEATURE_COLS = (
+    BASE_FEATURE_COLS
+    + SPLIT_FEATURE_COLS
+    + SCHEDULE_FEATURE_COLS
+    + OPPONENT_STRENGTH_FEATURE_COLS
+    + SEASON_TIMING_FEATURE_COLS
+    + BASIC_CONSISTENCY_FEATURE_COLS
+)
+
+FEATURE_COLS = ALWAYS_ON_FEATURE_COLS + ADVANCED_FEATURE_COLS + ADVANCED_CONTEXT_FEATURE_COLS
 
 TEAM_NAME_TO_CODE = {
     "Atlanta Hawks": "ATL",
@@ -190,6 +271,39 @@ TEAM_NAME_TO_CODE = {
     "Washington Wizards": "WAS",
 }
 
+TEAM_MARKET_INFO = {
+    "ATL": {"lat": 33.7573, "lon": -84.3963, "tz": -5, "altitude_ft": 1050},
+    "BOS": {"lat": 42.3662, "lon": -71.0621, "tz": -5, "altitude_ft": 20},
+    "BKN": {"lat": 40.6826, "lon": -73.9754, "tz": -5, "altitude_ft": 30},
+    "CHA": {"lat": 35.2251, "lon": -80.8392, "tz": -5, "altitude_ft": 750},
+    "CHI": {"lat": 41.8807, "lon": -87.6742, "tz": -6, "altitude_ft": 595},
+    "CLE": {"lat": 41.4965, "lon": -81.6882, "tz": -5, "altitude_ft": 650},
+    "DAL": {"lat": 32.7905, "lon": -96.8103, "tz": -6, "altitude_ft": 430},
+    "DEN": {"lat": 39.7487, "lon": -105.0077, "tz": -7, "altitude_ft": 5280},
+    "DET": {"lat": 42.3410, "lon": -83.0550, "tz": -5, "altitude_ft": 600},
+    "GSW": {"lat": 37.7680, "lon": -122.3877, "tz": -8, "altitude_ft": 15},
+    "HOU": {"lat": 29.7508, "lon": -95.3621, "tz": -6, "altitude_ft": 80},
+    "IND": {"lat": 39.7640, "lon": -86.1555, "tz": -5, "altitude_ft": 715},
+    "LAC": {"lat": 34.0430, "lon": -118.2673, "tz": -8, "altitude_ft": 305},
+    "LAL": {"lat": 34.0430, "lon": -118.2673, "tz": -8, "altitude_ft": 305},
+    "MEM": {"lat": 35.1382, "lon": -90.0505, "tz": -6, "altitude_ft": 340},
+    "MIA": {"lat": 25.7814, "lon": -80.1870, "tz": -5, "altitude_ft": 10},
+    "MIL": {"lat": 43.0451, "lon": -87.9172, "tz": -6, "altitude_ft": 620},
+    "MIN": {"lat": 44.9795, "lon": -93.2761, "tz": -6, "altitude_ft": 840},
+    "NOP": {"lat": 29.9490, "lon": -90.0821, "tz": -6, "altitude_ft": 0},
+    "NYK": {"lat": 40.7505, "lon": -73.9934, "tz": -5, "altitude_ft": 35},
+    "OKC": {"lat": 35.4634, "lon": -97.5151, "tz": -6, "altitude_ft": 1200},
+    "ORL": {"lat": 28.5392, "lon": -81.3839, "tz": -5, "altitude_ft": 85},
+    "PHI": {"lat": 39.9012, "lon": -75.1720, "tz": -5, "altitude_ft": 40},
+    "PHX": {"lat": 33.4457, "lon": -112.0712, "tz": -7, "altitude_ft": 1086},
+    "POR": {"lat": 45.5316, "lon": -122.6668, "tz": -8, "altitude_ft": 50},
+    "SAC": {"lat": 38.5802, "lon": -121.4997, "tz": -8, "altitude_ft": 30},
+    "SAS": {"lat": 29.4270, "lon": -98.4375, "tz": -6, "altitude_ft": 650},
+    "TOR": {"lat": 43.6435, "lon": -79.3791, "tz": -5, "altitude_ft": 250},
+    "UTA": {"lat": 40.7683, "lon": -111.9011, "tz": -7, "altitude_ft": 4226},
+    "WAS": {"lat": 38.8981, "lon": -77.0209, "tz": -5, "altitude_ft": 25},
+}
+
 NBA_STATS_HEADERS = {
     "Host": "stats.nba.com",
     "User-Agent": (
@@ -223,6 +337,31 @@ def nba_season_label(date_value) -> str:
     date = pd.Timestamp(date_value)
     end_year = date.year + 1 if date.month >= 10 else date.year
     return f"{end_year - 1}-{str(end_year)[-2:]}"
+
+
+def team_market_info(team):
+    return TEAM_MARKET_INFO.get(team_code(team), {
+        "lat": np.nan,
+        "lon": np.nan,
+        "tz": np.nan,
+        "altitude_ft": 0,
+    })
+
+
+def haversine_miles(team_a, team_b):
+    info_a = team_market_info(team_a)
+    info_b = team_market_info(team_b)
+    if any(pd.isna(info[key]) for info in (info_a, info_b) for key in ("lat", "lon")):
+        return 0.0
+
+    lat1, lon1, lat2, lon2 = map(
+        np.radians,
+        [info_a["lat"], info_a["lon"], info_b["lat"], info_b["lon"]],
+    )
+    dlat = lat2 - lat1
+    dlon = lon2 - lon1
+    a = np.sin(dlat / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2) ** 2
+    return float(3958.8 * 2 * np.arcsin(np.sqrt(a)))
 
 
 def clean_nba_games(df: pd.DataFrame) -> pd.DataFrame:
@@ -263,6 +402,27 @@ def stat_number(stats, key):
         return np.nan
 
 
+def parse_minutes_value(value):
+    if value in (None, ""):
+        return np.nan
+
+    if isinstance(value, (int, float)):
+        return float(value)
+
+    value = str(value)
+    if value.startswith("PT") and "M" in value:
+        minute_text = value.split("PT", 1)[1].split("M", 1)[0]
+        try:
+            return float(minute_text)
+        except ValueError:
+            return np.nan
+
+    try:
+        return float(value)
+    except ValueError:
+        return np.nan
+
+
 def boxscore_to_training_row(box_game):
     home_team = box_game.get("homeTeam", {})
     away_team = box_game.get("awayTeam", {})
@@ -299,6 +459,12 @@ def boxscore_to_training_row(box_game):
         "away_rebounds_defensive": stat_number(away_stats, "reboundsDefensive"),
         "home_assists": stat_number(home_stats, "assists"),
         "away_assists": stat_number(away_stats, "assists"),
+        "home_minutes": parse_minutes_value(
+            home_stats.get("minutesCalculated", home_stats.get("minutes"))
+        ),
+        "away_minutes": parse_minutes_value(
+            away_stats.get("minutesCalculated", away_stats.get("minutes"))
+        ),
     }
 
 
@@ -819,10 +985,10 @@ def audit_nba_data(df, label="NBA data"):
 
 
 def select_feature_cols(feature_df):
-    active_cols = list(BASE_FEATURE_COLS)
+    active_cols = [column for column in ALWAYS_ON_FEATURE_COLS if column in feature_df.columns]
     enabled_advanced = []
 
-    for column in ADVANCED_FEATURE_COLS:
+    for column in ADVANCED_FEATURE_COLS + ADVANCED_CONTEXT_FEATURE_COLS:
         if column in feature_df.columns and feature_df[column].notna().any():
             enabled_advanced.append(column)
 
@@ -960,54 +1126,234 @@ def add_game_advanced_stats(df):
 
 
 
+def prior_rolling_mean(series, window, min_periods=None):
+    return series.shift(1).rolling(window, min_periods=min_periods or window).mean()
+
+
+def prior_rolling_std(series, window, min_periods=5):
+    return series.shift(1).rolling(window, min_periods=min_periods).std()
+
+
+def build_team_game_history(df):
+    rows = []
+    for game_index, row in df.iterrows():
+        for side, opponent, is_home in (("home", "away", 1), ("away", "home", 0)):
+            minutes = row.get(f"{side}_minutes", np.nan)
+            rows.append({
+                "game_index": game_index,
+                "date": row["date"],
+                "team": row[f"{side}_team"],
+                "opponent": row[f"{opponent}_team"],
+                "current_site": row["home_team"],
+                "is_home": is_home,
+                "points_for": row[f"{side}_points"],
+                "points_against": row[f"{opponent}_points"],
+                "rebounds": row[f"{side}_rebounds"],
+                "turnovers": row[f"{side}_turnovers"],
+                "win": int(row[f"{side}_points"] > row[f"{opponent}_points"]),
+                "margin": row[f"{side}_points"] - row[f"{opponent}_points"],
+                "team_elo": row[f"{side}_elo"],
+                "opponent_elo": row[f"{opponent}_elo"],
+                "opponent_def_rating": row.get(f"{opponent}_def_rating", np.nan),
+                "strength_adjusted_margin": (
+                    row[f"{side}_points"] - row[f"{opponent}_points"]
+                    + ((row[f"{opponent}_elo"] - 1500) / 25)
+                ),
+                "is_overtime": int(pd.notna(minutes) and float(minutes) > 240),
+                **{
+                    metric: row.get(f"{side}_{metric}", np.nan)
+                    for metric in ADVANCED_METRIC_NAMES
+                },
+            })
+
+    return pd.DataFrame(rows).sort_values(["team", "date", "game_index"]).reset_index(drop=True)
+
+
+def add_schedule_context_to_team_history(team_games):
+    context_rows = []
+
+    for _, team_df in team_games.groupby("team", sort=False):
+        previous_dates = []
+        previous_site = None
+        previous_overtime = 0
+        previous_is_home = None
+        home_stand_length = 0
+        road_trip_length = 0
+
+        for row in team_df.itertuples(index=False):
+            game_date = row.date
+            current_site = row.current_site
+            current_is_home = int(row.is_home)
+
+            if previous_dates:
+                rest_days = max(int((game_date - previous_dates[-1]).days), 0)
+            else:
+                rest_days = 5
+
+            games_in_last_4_days = sum(
+                0 <= (game_date - previous_date).days <= 3
+                for previous_date in previous_dates
+            )
+            games_in_last_6_days = sum(
+                0 <= (game_date - previous_date).days <= 5
+                for previous_date in previous_dates
+            )
+
+            if previous_site is None:
+                travel_miles = 0.0
+                timezone_change = 0.0
+                altitude_change = 0.0
+            else:
+                travel_miles = haversine_miles(previous_site, current_site)
+                timezone_change = abs(
+                    team_market_info(current_site)["tz"]
+                    - team_market_info(previous_site)["tz"]
+                )
+                altitude_change = abs(
+                    team_market_info(current_site)["altitude_ft"]
+                    - team_market_info(previous_site)["altitude_ft"]
+                )
+
+            if current_is_home:
+                home_stand_length = home_stand_length + 1 if previous_is_home == 1 else 1
+                road_trip_length = 0
+            else:
+                road_trip_length = road_trip_length + 1 if previous_is_home == 0 else 1
+                home_stand_length = 0
+
+            context_rows.append({
+                "game_index": row.game_index,
+                "team": row.team,
+                "rest_days": rest_days,
+                "games_3in4": int(games_in_last_4_days >= 2),
+                "games_4in6": int(games_in_last_6_days >= 3),
+                "prev_game_overtime": int(previous_overtime),
+                "home_stand_length": home_stand_length if current_is_home else 0,
+                "road_trip_length": road_trip_length if not current_is_home else 0,
+                "consecutive_road_games": road_trip_length if not current_is_home else 0,
+                "travel_miles": travel_miles,
+                "timezone_change": timezone_change,
+                "altitude_change_ft": altitude_change,
+            })
+
+            previous_dates.append(game_date)
+            previous_site = current_site
+            previous_overtime = row.is_overtime
+            previous_is_home = current_is_home
+
+    return team_games.merge(pd.DataFrame(context_rows), on=["game_index", "team"], how="left")
+
+
 def add_rolling_features(df, window=5):
     """
-    Rolling averages prevent leakage and improve predictions.
+    Rolling features are built from each team's complete prior game history.
+    The current game's boxscore never enters its own feature row.
     """
 
-    stat_cols = [
-        "points",
-        "rebounds",
-        "turnovers"
-    ]
+    df = df.copy().reset_index(drop=True)
+    team_games = build_team_game_history(df)
+    team_games = add_schedule_context_to_team_history(team_games)
 
-    # Home team rolling stats
-    for stat in stat_cols:
-        home_col = f"home_{stat}"
-        away_col = f"away_{stat}"
-
-        df[f"home_{stat}_last{window}"] = (
-            df.groupby("home_team")[home_col]
-            .transform(lambda x: x.shift(1).rolling(window).mean())
+    grouped = team_games.groupby("team", group_keys=False)
+    rolling_specs = {
+        "points_for": "points",
+        "points_against": "allowed",
+        "rebounds": "rebounds",
+        "turnovers": "turnovers",
+        "margin": "margin",
+        "opponent_elo": "opponent_elo",
+        "strength_adjusted_margin": "strength_adjusted_margin",
+    }
+    for source_col, feature_name in rolling_specs.items():
+        team_games[f"{feature_name}_last{window}"] = grouped[source_col].transform(
+            lambda x: prior_rolling_mean(x, window)
         )
 
-        df[f"away_{stat}_last{window}"] = (
-            df.groupby("away_team")[away_col]
-            .transform(lambda x: x.shift(1).rolling(window).mean())
-        )
-
-    df[f"home_allowed_last{window}"] = (
-        df.groupby("home_team")["away_points"]
-        .transform(lambda x: x.shift(1).rolling(window).mean())
+    team_games["win_pct_last10"] = grouped["win"].transform(
+        lambda x: prior_rolling_mean(x, 10)
     )
-    df[f"away_allowed_last{window}"] = (
-        df.groupby("away_team")["home_points"]
-        .transform(lambda x: x.shift(1).rolling(window).mean())
+    team_games["points_std_last10"] = grouped["points_for"].transform(
+        lambda x: prior_rolling_std(x, 10)
+    )
+    team_games["margin_std_last10"] = grouped["margin"].transform(
+        lambda x: prior_rolling_std(x, 10)
+    )
+
+    venue_grouped = team_games.groupby(["team", "is_home"], group_keys=False)
+    team_games[f"venue_points_last{window}"] = venue_grouped["points_for"].transform(
+        lambda x: prior_rolling_mean(x, window)
+    )
+    team_games[f"venue_allowed_last{window}"] = venue_grouped["points_against"].transform(
+        lambda x: prior_rolling_mean(x, window)
+    )
+    team_games[f"venue_margin_last{window}"] = venue_grouped["margin"].transform(
+        lambda x: prior_rolling_mean(x, window)
     )
 
     if has_boxscore_advanced_stats(df):
         for metric in ADVANCED_METRIC_NAMES:
-            home_col = f"home_{metric}"
-            away_col = f"away_{metric}"
+            team_games[f"{metric}_last{window}"] = grouped[metric].transform(
+                lambda x: prior_rolling_mean(x, window)
+            )
 
-            df[f"home_{metric}_last{window}"] = (
-                df.groupby("home_team")[home_col]
-                .transform(lambda x: x.shift(1).rolling(window).mean())
-            )
-            df[f"away_{metric}_last{window}"] = (
-                df.groupby("away_team")[away_col]
-                .transform(lambda x: x.shift(1).rolling(window).mean())
-            )
+        team_games[f"opponent_def_rating_last{window}"] = grouped["opponent_def_rating"].transform(
+            lambda x: prior_rolling_mean(x, window)
+        )
+        team_games["net_rating_std_last10"] = grouped["net_rating"].transform(
+            lambda x: prior_rolling_std(x, 10)
+        )
+
+    team_feature_cols = [
+        f"{name}_last{window}" for name in rolling_specs.values()
+    ] + [
+        "win_pct_last10",
+        "points_std_last10",
+        "margin_std_last10",
+        "rest_days",
+        "games_3in4",
+        "games_4in6",
+        "prev_game_overtime",
+        "home_stand_length",
+        "road_trip_length",
+        "consecutive_road_games",
+        "travel_miles",
+        "timezone_change",
+        "altitude_change_ft",
+        f"venue_points_last{window}",
+        f"venue_allowed_last{window}",
+        f"venue_margin_last{window}",
+    ]
+
+    if has_boxscore_advanced_stats(df):
+        team_feature_cols.extend(
+            [f"{metric}_last{window}" for metric in ADVANCED_METRIC_NAMES]
+            + [f"opponent_def_rating_last{window}", "net_rating_std_last10"]
+        )
+
+    home_features = (
+        team_games[team_games["is_home"] == 1]
+        .set_index("game_index")[team_feature_cols]
+        .add_prefix("home_")
+    )
+    away_features = (
+        team_games[team_games["is_home"] == 0]
+        .set_index("game_index")[team_feature_cols]
+        .add_prefix("away_")
+    )
+
+    df = df.join(home_features, how="left")
+    df = df.join(away_features, how="left")
+
+    df["home_home_points_last5"] = df["home_venue_points_last5"]
+    df["away_away_points_last5"] = df["away_venue_points_last5"]
+    df["home_home_allowed_last5"] = df["home_venue_allowed_last5"]
+    df["away_away_allowed_last5"] = df["away_venue_allowed_last5"]
+    df["home_home_point_diff_last5"] = df["home_venue_margin_last5"]
+    df["away_away_point_diff_last5"] = df["away_venue_margin_last5"]
+
+    df["game_altitude_ft"] = df["home_team"].map(
+        lambda team: team_market_info(team)["altitude_ft"]
+    )
 
     return df
 
@@ -1083,6 +1429,7 @@ def add_matchup_features(df):
     df["home_point_diff_last5"] = df["home_points_last5"] - df["home_allowed_last5"]
     df["away_point_diff_last5"] = df["away_points_last5"] - df["away_allowed_last5"]
     df["point_diff_gap"] = df["home_point_diff_last5"] - df["away_point_diff_last5"]
+    df["venue_point_diff_gap"] = df["home_home_point_diff_last5"] - df["away_away_point_diff_last5"]
     df["rebound_diff_last5"] = df["home_rebounds_last5"] - df["away_rebounds_last5"]
     df["turnover_diff_last5"] = df["home_turnovers_last5"] - df["away_turnovers_last5"]
     df["win_pct_diff_last10"] = df["home_win_pct_last10"] - df["away_win_pct_last10"]
@@ -1090,6 +1437,17 @@ def add_matchup_features(df):
     df["home_is_back_to_back"] = (df["home_rest_days"] <= 1).astype(int)
     df["away_is_back_to_back"] = (df["away_rest_days"] <= 1).astype(int)
     df["elo_diff"] = df["home_elo"] - df["away_elo"]
+    df["travel_miles_diff"] = df["home_travel_miles"] - df["away_travel_miles"]
+    df["timezone_change_diff"] = df["home_timezone_change"] - df["away_timezone_change"]
+    df["altitude_change_diff"] = df["home_altitude_change_ft"] - df["away_altitude_change_ft"]
+    df["margin_diff_last5"] = df["home_margin_last5"] - df["away_margin_last5"]
+    df["opponent_elo_diff_last5"] = df["home_opponent_elo_last5"] - df["away_opponent_elo_last5"]
+    df["strength_adjusted_margin_diff_last5"] = (
+        df["home_strength_adjusted_margin_last5"]
+        - df["away_strength_adjusted_margin_last5"]
+    )
+    df["points_consistency_diff"] = df["away_points_std_last10"] - df["home_points_std_last10"]
+    df["margin_consistency_diff"] = df["away_margin_std_last10"] - df["home_margin_std_last10"]
 
     for metric in ADVANCED_METRIC_NAMES:
         home_col = f"home_{metric}_last5"
@@ -1097,6 +1455,32 @@ def add_matchup_features(df):
         if home_col in df.columns and away_col in df.columns:
             df[f"{metric}_diff_last5"] = df[home_col] - df[away_col]
 
+    if "home_opponent_def_rating_last5" in df.columns and "away_opponent_def_rating_last5" in df.columns:
+        df["opponent_def_rating_diff_last5"] = (
+            df["home_opponent_def_rating_last5"] - df["away_opponent_def_rating_last5"]
+        )
+
+    if "home_net_rating_std_last10" in df.columns and "away_net_rating_std_last10" in df.columns:
+        df["net_rating_consistency_diff"] = (
+            df["away_net_rating_std_last10"] - df["home_net_rating_std_last10"]
+        )
+
+    return df
+
+
+def add_season_timing_features(df):
+    df = df.copy()
+    seasons = df["date"].map(nba_season_label)
+    season_positions = df.groupby(seasons).cumcount()
+    season_lengths = df.groupby(seasons)["date"].transform("count").sub(1).replace(0, 1)
+
+    df["season_month"] = df["date"].dt.month
+    df["season_progress"] = season_positions / season_lengths
+    df["is_late_season"] = (df["season_progress"] >= 0.70).astype(int)
+    df["is_post_all_star"] = (
+        (df["date"].dt.month > 2)
+        | ((df["date"].dt.month == 2) & (df["date"].dt.day >= 15))
+    ).astype(int)
     return df
 
 
@@ -1175,11 +1559,10 @@ def build_feature_dataset(df, feature_cols=None):
     df = clean_nba_games(df)
     df = add_target(df)
     df = add_game_advanced_stats(df)
-    df = add_rolling_features(df)
-    df = add_winrate_features(df)
-    df = add_rest_days(df)
     df = add_elo_ratings(df)
+    df = add_rolling_features(df)
     df = add_matchup_features(df)
+    df = add_season_timing_features(df)
 
     active_feature_cols = feature_cols or select_feature_cols(df)
     df = df.dropna(subset=active_feature_cols + ["home_win"]).reset_index(drop=True)
@@ -1209,8 +1592,7 @@ def transform_nba_prediction_features(df, home_team, away_team, feature_cols=Non
     if df.empty:
         raise ValueError("NBA game data is empty. Refresh model data first.")
 
-    feature_cols = feature_cols or BASE_FEATURE_COLS
-    df = add_game_advanced_stats(df)
+    feature_cols = feature_cols or FEATURE_COLS
     home = team_code(home_team)
     away = team_code(away_team)
     teams = set(df["home_team"]).union(df["away_team"])
@@ -1220,74 +1602,36 @@ def transform_nba_prediction_features(df, home_team, away_team, feature_cols=Non
     if away not in teams:
         raise ValueError(f"No game history found for away team: {away_team}")
 
-    home_games = df[df["home_team"] == home].tail(10)
-    away_games = df[df["away_team"] == away].tail(10)
-
-    if len(home_games) < 5 or len(away_games) < 5:
-        raise ValueError(
-            "Not enough recent home/away history for these teams. Refresh with more games."
-        )
-
-    latest_date = df["date"].max()
-    last_home_date = df[(df["home_team"] == home) | (df["away_team"] == home)]["date"].max()
-    last_away_date = df[(df["home_team"] == away) | (df["away_team"] == away)]["date"].max()
-    ratings = calculate_latest_elo_ratings(df)
-
-    features = {
-        "home_points_last5": home_games.tail(5)["home_points"].mean(),
-        "away_points_last5": away_games.tail(5)["away_points"].mean(),
-        "home_allowed_last5": home_games.tail(5)["away_points"].mean(),
-        "away_allowed_last5": away_games.tail(5)["home_points"].mean(),
-        "home_rebounds_last5": home_games.tail(5)["home_rebounds"].mean(),
-        "away_rebounds_last5": away_games.tail(5)["away_rebounds"].mean(),
-        "home_turnovers_last5": home_games.tail(5)["home_turnovers"].mean(),
-        "away_turnovers_last5": away_games.tail(5)["away_turnovers"].mean(),
-        "home_win_pct_last10": (home_games["home_points"] > home_games["away_points"]).mean(),
-        "away_win_pct_last10": (away_games["away_points"] > away_games["home_points"]).mean(),
-        "home_rest_days": max(int((latest_date - last_home_date).days), 0),
-        "away_rest_days": max(int((latest_date - last_away_date).days), 0),
-        "home_elo": ratings.get(home, 1500),
-        "away_elo": ratings.get(away, 1500),
-    }
-    features.update({
-        "home_point_diff_last5": features["home_points_last5"] - features["home_allowed_last5"],
-        "away_point_diff_last5": features["away_points_last5"] - features["away_allowed_last5"],
-        "point_diff_gap": (
-            features["home_points_last5"] - features["home_allowed_last5"]
-            - (features["away_points_last5"] - features["away_allowed_last5"])
-        ),
-        "rebound_diff_last5": features["home_rebounds_last5"] - features["away_rebounds_last5"],
-        "turnover_diff_last5": features["home_turnovers_last5"] - features["away_turnovers_last5"],
-        "win_pct_diff_last10": features["home_win_pct_last10"] - features["away_win_pct_last10"],
-        "rest_diff": features["home_rest_days"] - features["away_rest_days"],
-        "home_is_back_to_back": int(features["home_rest_days"] <= 1),
-        "away_is_back_to_back": int(features["away_rest_days"] <= 1),
-        "elo_diff": features["home_elo"] - features["away_elo"],
+    placeholder = {column: np.nan for column in df.columns}
+    placeholder.update({
+        "date": df["date"].max() + pd.Timedelta(days=1),
+        "home_team": home,
+        "away_team": away,
+        "home_points": 1,
+        "away_points": 0,
+        "home_rebounds": 1,
+        "away_rebounds": 1,
+        "home_turnovers": 1,
+        "away_turnovers": 1,
     })
 
-    for metric in ADVANCED_METRIC_NAMES:
-        advanced_home_col = f"home_{metric}"
-        advanced_away_col = f"away_{metric}"
-        feature_home_col = f"home_{metric}_last5"
-        feature_away_col = f"away_{metric}_last5"
-        feature_diff_col = f"{metric}_diff_last5"
+    prediction_df = pd.concat([df, pd.DataFrame([placeholder])], ignore_index=True)
+    feature_df = build_feature_dataset(prediction_df, feature_cols=feature_cols)
+    matchup_rows = feature_df[
+        (feature_df["date"] == placeholder["date"])
+        & (feature_df["home_team"] == home)
+        & (feature_df["away_team"] == away)
+    ]
+    if matchup_rows.empty:
+        raise ValueError(
+            "Not enough recent all-game and venue-split NBA history for these teams. "
+            "Refresh with more games before predicting."
+        )
 
-        if not {
-            feature_home_col,
-            feature_away_col,
-            feature_diff_col,
-        }.intersection(feature_cols):
-            continue
-
-        home_value = home_games.tail(5)[advanced_home_col].mean()
-        away_value = away_games.tail(5)[advanced_away_col].mean()
-        features[feature_home_col] = home_value
-        features[feature_away_col] = away_value
-        features[feature_diff_col] = home_value - away_value
-
+    feature_row = matchup_rows.iloc[[-1]]
     missing_feature_values = [
         column for column in feature_cols
-        if column not in features or pd.isna(features[column])
+        if column not in feature_row.columns or pd.isna(feature_row.iloc[0][column])
     ]
     if missing_feature_values:
         raise ValueError(
@@ -1296,7 +1640,7 @@ def transform_nba_prediction_features(df, home_team, away_team, feature_cols=Non
             + ". Refresh NBA data so the saved boxscore stats match the model schema."
         )
 
-    return pd.DataFrame([features])[feature_cols]
+    return feature_row[feature_cols]
 
 
 prepare_dataset = transform_nba_training_data
