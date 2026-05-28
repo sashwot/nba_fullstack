@@ -19,7 +19,7 @@ export default function Register() {
       const { data } = await register(form)
       setAuth(data.user, data.access_token)
       toast.success(`Welcome, ${data.user.username}!`)
-      navigate('/')
+      navigate('/dashboard')
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Registration failed')
     } finally {
@@ -39,10 +39,10 @@ export default function Register() {
         borderRadius: 12, padding: '2.5rem',
       }}>
         <div style={{ fontFamily: 'var(--font-display)', fontSize: 36, color: 'var(--accent)', letterSpacing: 2, marginBottom: 4 }}>
-          NBA
+          Jashnix
         </div>
         <div style={{ fontSize: 11, color: 'var(--muted)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: '2rem' }}>
-          Win Predictor
+          Prediction Lab
         </div>
 
         <h1 style={{ fontSize: 22, fontWeight: 600, marginBottom: '1.5rem' }}>Create account</h1>

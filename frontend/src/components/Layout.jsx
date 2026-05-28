@@ -3,7 +3,7 @@ import useAuthStore from '../hooks/useAuth'
 import toast from 'react-hot-toast'
 
 const NAV = [
-  { to: '/',        icon: '⬡', label: 'Dashboard' },
+  { to: '/dashboard', icon: '⬡', label: 'Dashboard' },
   { to: '/predict', icon: '◎', label: 'Predict'   },
   { to: '/history', icon: '≡', label: 'History'   },
   { to: '/accuracy', icon: '◈', label: 'Accuracy' },
@@ -30,17 +30,17 @@ export default function Layout() {
         {/* Logo */}
         <div className="app-logo" style={{ padding: '0 1.5rem 2rem', borderBottom: '1px solid var(--border)' }}>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 28, color: 'var(--accent)', letterSpacing: 2 }}>
-            SPORTS
+            JASHNIX
           </div>
           <div style={{ fontSize: 11, color: 'var(--muted)', letterSpacing: 3, textTransform: 'uppercase', marginTop: 2 }}>
-            Win Predictor
+            Prediction Lab
           </div>
         </div>
 
         {/* Nav */}
         <nav className="app-nav" style={{ flex: 1, padding: '1.5rem 0' }}>
           {NAV.map(({ to, icon, label }) => (
-            <NavLink key={to} to={to} end={to === '/'} className="app-nav-link" style={({ isActive }) => ({
+            <NavLink key={to} to={to} end={to === '/dashboard'} className="app-nav-link" style={({ isActive }) => ({
               display: 'flex', alignItems: 'center', gap: 12,
               padding: '10px 1.5rem', fontSize: 14, fontWeight: 500,
               color: isActive ? 'var(--accent)' : 'var(--muted)',

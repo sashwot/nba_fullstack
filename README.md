@@ -1,6 +1,6 @@
-# NBA Win Predictor — Full Stack
+# Jashnix — Full Stack Sports Prediction App
 
-React + FastAPI + MySQL + XGBoost
+Jashnix is a React + FastAPI + MySQL + XGBoost app for NBA and college football predictions, confidence checks, data quality audits, and matchup history.
 
 ## Project Structure
 

@@ -5,6 +5,7 @@ import Layout from './components/Layout'
 
 const Login = lazy(() => import('./pages/Login'))
 const Register = lazy(() => import('./pages/Register'))
+const Landing = lazy(() => import('./pages/Landing'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Predict = lazy(() => import('./pages/Predict'))
 const History = lazy(() => import('./pages/History'))
@@ -54,14 +55,15 @@ export default function App() {
       />
       <Suspense fallback={<RouteFallback />}>
         <Routes>
+          <Route path="/" element={<Landing />} />
           <Route path="/login"    element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/" element={
+          <Route element={
             <PrivateRoute>
               <Layout />
             </PrivateRoute>
           }>
-            <Route index          element={<Dashboard />} />
+            <Route path="dashboard" element={<Dashboard />} />
             <Route path="predict" element={<Predict />} />
             <Route path="history" element={<History />} />
             <Route path="accuracy" element={<Accuracy />} />

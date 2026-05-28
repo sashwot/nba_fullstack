@@ -24,8 +24,8 @@ settings = get_settings()
 limiter = Limiter(key_func=get_remote_address)
 
 app = FastAPI(
-    title       = "NBA Win Predictor API",
-    description = "XGBoost-powered NBA game outcome prediction with user accounts",
+    title       = "Jashnix API",
+    description = "Sports prediction API for NBA and college football with user accounts",
     version     = "1.0.0",
 )
 
@@ -51,7 +51,7 @@ app.include_router(watchparty.router)
 # Function: startup
 @app.on_event("startup")
 async def startup():
-    log.info("Starting NBA Predictor API...")
+    log.info("Starting Jashnix API...")
     try:
         create_tables(retries=1 if settings.ENV == "development" else None)
         log.info("Database tables ready.")
@@ -66,7 +66,7 @@ async def startup():
 # Function: root
 @app.get("/")
 def root():
-    return {"name": "NBA Win Predictor API", "version": "1.0.0", "status": "running"}
+    return {"name": "Jashnix API", "version": "1.0.0", "status": "running"}
 
 # Function: health
 @app.get("/health")
