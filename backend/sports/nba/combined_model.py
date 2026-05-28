@@ -2,6 +2,7 @@ import argparse
 import json
 
 import joblib
+import pandas as pd
 from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier, StackingClassifier
 from sklearn.linear_model import LogisticRegression
@@ -21,7 +22,8 @@ from .train_model import (
     print_confusion_matrix,
     prediction_metrics,
     select_feature_cols,
-    split_time_holdout,
+    select_features_by_validation,
+    split_train_validation_test,
     transform_nba_prediction_features,
 )
 
@@ -258,15 +260,27 @@ def main():
     feature_cols = select_feature_cols(feature_df)
     X = feature_df[feature_cols]
     y = feature_df["home_win"]
-    X_train, X_test, y_train, y_test = split_time_holdout(X, y)
+    X_train, X_val, X_test, y_train, y_val, y_test = split_train_validation_test(X, y)
+    print(
+        "Time split rows | "
+        f"train: {len(X_train)} ({len(X_train) / len(X):.1%}) | "
+        f"validation: {len(X_val)} ({len(X_val) / len(X):.1%}) | "
+        f"test: {len(X_test)} ({len(X_test) / len(X):.1%})"
+    )
+    feature_cols, _ = select_features_by_validation(X_train, y_train, X_val, y_val)
+    X_train = X_train[feature_cols]
+    X_val = X_val[feature_cols]
+    X_test = X_test[feature_cols]
+    X_fit = pd.concat([X_train, X_val])
+    y_fit = pd.concat([y_train, y_val])
 
     print("Training combined model...")
-    model = train_combined_model(X, y)
+    model = train_combined_model(X_fit, y_fit)
 
     print("Evaluating...")
-    evaluate_time_holdout(model, X_train, X_test, y_train, y_test)
-    evaluate_base_models(X_train, X_test, y_train, y_test)
-    evaluate_baselines(X_train, X_test, y_train, y_test)
+    evaluate_model(model, X_test, y_test, "FINAL TEST PERFORMANCE")
+    evaluate_base_models(X_fit, X_test, y_fit, y_test)
+    evaluate_baselines(X_fit, X_test, y_fit, y_test)
     evaluate_season_backtests(model, feature_df, feature_cols)
 
     print("Saving combined model...")

@@ -235,6 +235,9 @@ ALWAYS_ON_FEATURE_COLS = (
 )
 
 FEATURE_COLS = ALWAYS_ON_FEATURE_COLS + ADVANCED_FEATURE_COLS + ADVANCED_CONTEXT_FEATURE_COLS
+FEATURE_SELECTION_REQUIRED_COLS = ["home_elo", "away_elo"]
+FEATURE_SELECTION_CANDIDATE_SIZES = [24, 36, 48, 64, 80]
+FEATURE_SELECTION_LOGLOSS_TOLERANCE = 0.003
 
 TEAM_NAME_TO_CODE = {
     "Atlanta Hawks": "ATL",
@@ -1688,6 +1691,151 @@ def split_time_holdout(X, y, test_size=0.2):
 
 
 # =====================================================
+# FEATURE SELECTION
+# =====================================================
+
+
+def build_feature_selection_model(random_state=42):
+    return XGBClassifier(
+        objective="binary:logistic",
+        eval_metric="logloss",
+        n_estimators=140,
+        learning_rate=0.035,
+        max_depth=2,
+        min_child_weight=6,
+        subsample=0.85,
+        colsample_bytree=0.75,
+        gamma=0.1,
+        reg_alpha=0.3,
+        reg_lambda=6,
+        random_state=random_state,
+        n_jobs=-1,
+        use_label_encoder=False,
+    )
+
+
+def rank_features_by_backtest_importance(X, y, n_splits=4):
+    n_splits = min(n_splits, len(X) - 1)
+    if n_splits < 2:
+        return pd.Series(1.0, index=X.columns)
+
+    tscv = TimeSeriesSplit(n_splits=n_splits)
+    importances = pd.Series(0.0, index=X.columns)
+    fitted_folds = 0
+
+    for fold_index, (train_idx, val_idx) in enumerate(tscv.split(X), start=1):
+        if y.iloc[train_idx].nunique() < 2 or y.iloc[val_idx].nunique() < 2:
+            continue
+
+        model = build_feature_selection_model(random_state=41 + fold_index)
+        model.fit(X.iloc[train_idx], y.iloc[train_idx])
+
+        fold_importances = pd.Series(model.feature_importances_, index=X.columns)
+        if fold_importances.sum() > 0:
+            fold_importances = fold_importances / fold_importances.sum()
+
+        importances = importances.add(fold_importances, fill_value=0.0)
+        fitted_folds += 1
+
+    if fitted_folds == 0 or importances.sum() == 0:
+        return pd.Series(1.0, index=X.columns)
+
+    return (importances / fitted_folds).sort_values(ascending=False)
+
+
+def feature_candidate_sizes(total_features):
+    sizes = [
+        size for size in FEATURE_SELECTION_CANDIDATE_SIZES
+        if size < total_features
+    ]
+    sizes.append(total_features)
+    return sorted(set(sizes))
+
+
+def selected_columns_for_size(ranked_features, size, required_cols=None):
+    required_cols = [
+        column for column in (required_cols or [])
+        if column in ranked_features
+    ]
+    selected = list(required_cols)
+
+    for column in ranked_features:
+        if column in selected:
+            continue
+        selected.append(column)
+        if len(selected) >= size:
+            break
+
+    return selected
+
+
+def select_features_by_validation(X_train, y_train, X_val, y_val, required_cols=None):
+    required_cols = required_cols or FEATURE_SELECTION_REQUIRED_COLS
+    print("\n===== FEATURE SELECTION =====")
+    print(f"Candidate feature columns before selection: {X_train.shape[1]}")
+
+    importance = rank_features_by_backtest_importance(X_train, y_train)
+    ranked_features = importance.index.tolist()
+    for column in required_cols:
+        if column in X_train.columns and column not in ranked_features:
+            ranked_features.append(column)
+
+    print("Top validation/backtest importance features:")
+    top_features = importance.head(20).reset_index()
+    top_features.columns = ["feature", "importance"]
+    print(top_features.to_string(index=False, formatters={"importance": "{:.5f}".format}))
+
+    results = []
+    best_model = None
+    for size in feature_candidate_sizes(len(ranked_features)):
+        selected_cols = selected_columns_for_size(ranked_features, size, required_cols)
+        model = build_feature_selection_model()
+        model.fit(X_train[selected_cols], y_train)
+        probs = model.predict_proba(X_val[selected_cols])[:, 1]
+        preds = (probs >= 0.5).astype(int)
+        metrics = prediction_metrics(y_val, preds, probs)
+
+        results.append({
+            "feature_count": len(selected_cols),
+            "accuracy": metrics["accuracy"],
+            "roc_auc": metrics["roc_auc"],
+            "log_loss": metrics["log_loss"],
+            "brier": metrics["brier"],
+            "ece": metrics["ece"],
+            "features": selected_cols,
+        })
+
+        if best_model is None or metrics["log_loss"] < best_model["log_loss"]:
+            best_model = results[-1]
+
+    results_df = pd.DataFrame(results)
+    print("\nFeature-count validation comparison:")
+    print(results_df.drop(columns=["features"]).to_string(index=False, formatters={
+        "accuracy": "{:.4f}".format,
+        "roc_auc": "{:.4f}".format,
+        "log_loss": "{:.4f}".format,
+        "brier": "{:.4f}".format,
+        "ece": "{:.4f}".format,
+    }))
+
+    eligible = results_df[
+        results_df["log_loss"] <= best_model["log_loss"] + FEATURE_SELECTION_LOGLOSS_TOLERANCE
+    ].sort_values(["feature_count", "log_loss"])
+    selected = eligible.iloc[0].to_dict()
+    selected_cols = selected["features"]
+
+    print(
+        f"\nSelected {len(selected_cols)} feature(s): "
+        f"validation log loss {selected['log_loss']:.4f}, "
+        f"best log loss {best_model['log_loss']:.4f}."
+    )
+    print("Selected features:")
+    print(pd.Series(selected_cols).to_string(index=False))
+
+    return selected_cols, results_df
+
+
+# =====================================================
 # TRAIN MODEL
 # =====================================================
 
@@ -1716,13 +1864,13 @@ def train_model(X, y, full_search=False):
         param_grid = {
             "n_estimators": [200, 300, 500],
             "learning_rate": [0.01, 0.03, 0.05],
-            "max_depth": [3, 4, 5, 6],
-            "subsample": [0.7, 0.8, 1.0],
-            "colsample_bytree": [0.7, 0.8, 1.0],
-            "min_child_weight": [1, 3, 5],
+            "max_depth": [2, 3, 4, 5],
+            "subsample": [0.7, 0.85, 1.0],
+            "colsample_bytree": [0.6, 0.8, 1.0],
+            "min_child_weight": [3, 5, 8],
             "gamma": [0, 0.1, 0.3],
-            "reg_alpha": [0, 0.5, 1],
-            "reg_lambda": [1, 2, 5]
+            "reg_alpha": [0, 0.2, 0.5, 1],
+            "reg_lambda": [2, 5, 8]
         }
         n_iter = 20
         n_splits = min(5, len(X) - 1)
@@ -1730,15 +1878,15 @@ def train_model(X, y, full_search=False):
         param_grid = {
             "n_estimators": [75, 125],
             "learning_rate": [0.03, 0.07],
-            "max_depth": [3, 4],
+            "max_depth": [2, 3, 4],
             "subsample": [0.8, 1.0],
-            "colsample_bytree": [0.8, 1.0],
-            "min_child_weight": [1, 3],
-            "gamma": [0],
-            "reg_alpha": [0],
-            "reg_lambda": [1, 2]
+            "colsample_bytree": [0.6, 0.8],
+            "min_child_weight": [3, 5],
+            "gamma": [0, 0.1],
+            "reg_alpha": [0.2, 0.5],
+            "reg_lambda": [2, 5]
         }
-        n_iter = 4
+        n_iter = 6
         n_splits = min(3, len(X) - 1)
 
     tscv = TimeSeriesSplit(n_splits=n_splits)
@@ -2071,6 +2219,11 @@ def main():
         f"validation: {len(X_val)} ({len(X_val) / len(X):.1%}) | "
         f"test: {len(X_test)} ({len(X_test) / len(X):.1%})"
     )
+    feature_cols, _ = select_features_by_validation(X_train, y_train, X_val, y_val)
+    X = X[feature_cols]
+    X_train = X_train[feature_cols]
+    X_val = X_val[feature_cols]
+    X_test = X_test[feature_cols]
 
     print("Training model...")
     model = train_model(X_train, y_train, full_search=args.full_search)
