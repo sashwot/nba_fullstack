@@ -7,9 +7,10 @@ from datetime import datetime
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 import requests
-from sklearn.metrics import accuracy_score, log_loss, roc_auc_score
+from sklearn.metrics import accuracy_score, confusion_matrix, log_loss, roc_auc_score
 from sklearn.model_selection import train_test_split
 from xgboost import XGBClassifier
 
@@ -612,6 +613,83 @@ def evaluate_model(model, X, y):
     print(f"Accuracy: {accuracy_score(y, preds):.4f}")
     print(f"ROC-AUC : {roc_auc_score(y, probs):.4f}")
     print(f"LogLoss : {log_loss(y, probs):.4f}")
+    print_confusion_matrix(y, preds)
+    print_confidence_filtered_evaluation(y, probs)
+
+
+def print_confusion_matrix(y, preds, label="Confusion matrix"):
+    matrix = confusion_matrix(y, preds, labels=[0, 1])
+    matrix_df = pd.DataFrame(
+        matrix,
+        index=["actual_away_win", "actual_home_win"],
+        columns=["pred_away_win", "pred_home_win"],
+    )
+    tn, fp, fn, tp = matrix.ravel()
+    away_recall = tn / (tn + fp) if (tn + fp) else float("nan")
+    home_recall = tp / (tp + fn) if (tp + fn) else float("nan")
+
+    print(f"\n{label} (target: 1 = home win, 0 = away win):")
+    print(matrix_df.to_string())
+    print(
+        f"Away-win recall: {away_recall:.3f} | "
+        f"Home-win recall: {home_recall:.3f}"
+    )
+
+
+def confidence_filtered_summary(y, probs, thresholds=None):
+    thresholds = thresholds or [0.50, 0.55, 0.60, 0.65, 0.70, 0.75]
+    y_values = y.to_numpy() if hasattr(y, "to_numpy") else np.asarray(y)
+    probs = np.asarray(probs)
+    confidence = np.maximum(probs, 1 - probs)
+    preds = (probs >= 0.5).astype(int)
+
+    rows = []
+    for threshold in thresholds:
+        mask = confidence >= threshold
+        picks = int(mask.sum())
+        if picks:
+            accuracy = float(accuracy_score(y_values[mask], preds[mask]))
+            avg_confidence = float(confidence[mask].mean())
+        else:
+            accuracy = float("nan")
+            avg_confidence = float("nan")
+
+        rows.append({
+            "threshold": threshold,
+            "picks": picks,
+            "coverage": picks / len(y_values) if len(y_values) else 0.0,
+            "accuracy": accuracy,
+            "avg_confidence": avg_confidence,
+        })
+
+    return pd.DataFrame(rows)
+
+
+def print_confidence_filtered_evaluation(y, probs, label="Confidence-filtered picks"):
+    summary = confidence_filtered_summary(y, probs)
+    print(f"\n{label}:")
+    print(summary.to_string(index=False, formatters={
+        "threshold": "{:.2f}".format,
+        "coverage": "{:.1%}".format,
+        "accuracy": lambda value: "n/a" if pd.isna(value) else f"{value:.4f}",
+        "avg_confidence": lambda value: "n/a" if pd.isna(value) else f"{value:.4f}",
+    }))
+
+    qualifying = summary[(summary["picks"] > 0) & (summary["accuracy"] >= 0.75)]
+    if qualifying.empty:
+        best = summary.loc[summary["accuracy"].idxmax()]
+        print(
+            "No threshold reached 75% accuracy on this split. "
+            f"Best shown threshold was {best['threshold']:.2f} with "
+            f"{best['accuracy']:.4f} accuracy on {int(best['picks'])} pick(s)."
+        )
+    else:
+        first = qualifying.iloc[0]
+        print(
+            f"First threshold reaching 75% accuracy: {first['threshold']:.2f} "
+            f"with {first['accuracy']:.4f} accuracy on {int(first['picks'])} pick(s) "
+            f"({first['coverage']:.1%} coverage)."
+        )
 
 
 def save_model(model, feature_cols):

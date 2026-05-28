@@ -19,6 +19,8 @@ try:
         build_team_stats,
         load_data,
         prepare_dataset,
+        print_confidence_filtered_evaluation,
+        print_confusion_matrix,
         split_time_holdout,
         transform_college_football_features,
     )
@@ -31,6 +33,8 @@ except ImportError:
         build_team_stats,
         load_data,
         prepare_dataset,
+        print_confidence_filtered_evaluation,
+        print_confusion_matrix,
         split_time_holdout,
         transform_college_football_features,
     )
@@ -106,6 +110,8 @@ def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE"):
     print(f"Accuracy: {accuracy_score(y, preds):.4f}")
     print(f"ROC-AUC : {roc_auc_score(y, probs):.4f}")
     print(f"LogLoss : {log_loss(y, probs):.4f}")
+    print_confusion_matrix(y, preds, "Combined confusion matrix")
+    print_confidence_filtered_evaluation(y, probs, "Combined confidence-filtered picks")
 
 
 def evaluate_time_holdout(model, X_train, X_test, y_train, y_test):
