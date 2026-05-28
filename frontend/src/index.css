@@ -150,6 +150,14 @@ button:disabled {
   .predict-result-rail {
     position: static !important;
   }
+
+  .history-row {
+    grid-template-columns: 1fr !important;
+  }
+
+  .history-head {
+    display: none !important;
+  }
 }
 
 .app-shell {
