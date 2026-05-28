@@ -138,6 +138,12 @@ button:disabled {
   color: var(--muted);
 }
 
+@media (max-width: 980px) {
+  .dashboard-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 .app-shell {
   display: flex;
   min-height: 100vh;
