@@ -832,6 +832,30 @@ def transform_nba_prediction_features(df, home_team, away_team, feature_cols=Non
 prepare_dataset = transform_nba_training_data
 
 
+def split_train_validation_test(X, y, train_size=0.70, validation_size=0.15):
+    if train_size <= 0 or validation_size <= 0 or train_size + validation_size >= 1:
+        raise ValueError("train_size and validation_size must leave a non-empty test split.")
+
+    total_rows = len(X)
+    train_end = int(total_rows * train_size)
+    validation_end = int(total_rows * (train_size + validation_size))
+
+    if train_end < 6 or validation_end <= train_end or validation_end >= total_rows:
+        raise ValueError(
+            "Not enough rows for a time-ordered train/validation/test split. "
+            f"Got {total_rows} trainable rows."
+        )
+
+    return (
+        X.iloc[:train_end],
+        X.iloc[train_end:validation_end],
+        X.iloc[validation_end:],
+        y.iloc[:train_end],
+        y.iloc[train_end:validation_end],
+        y.iloc[validation_end:],
+    )
+
+
 def split_time_holdout(X, y, test_size=0.2):
     split_index = int(len(X) * (1 - test_size))
 
@@ -986,9 +1010,16 @@ def evaluate_model(model, X, y, plot_roc=False):
         plt.show()
 
 
-def evaluate_time_holdout(best_model, X_train, X_test, y_train, y_test):
-    holdout_model = clone(best_model)
-    holdout_model.fit(X_train, y_train)
+def evaluate_split(model, X, y, label):
+    print(f"\n===== {label} =====")
+    print(f"Rows: {len(X)}")
+    evaluate_model(model, X, y)
+
+
+def evaluate_time_holdout(best_model, X_train, X_test, y_train, y_test, refit=True):
+    holdout_model = clone(best_model) if refit else best_model
+    if refit:
+        holdout_model.fit(X_train, y_train)
 
     print("\n===== TIME HOLDOUT PERFORMANCE =====")
     print(f"Train rows: {len(X_train)}")
@@ -1172,18 +1203,28 @@ def main():
     X = feature_df[FEATURE_COLS]
     y = feature_df["home_win"]
     feature_cols = FEATURE_COLS
-    X_train, X_test, y_train, y_test = split_time_holdout(X, y)
+    X_train, X_val, X_test, y_train, y_val, y_test = split_train_validation_test(X, y)
+    print(
+        "Time split rows | "
+        f"train: {len(X_train)} ({len(X_train) / len(X):.1%}) | "
+        f"validation: {len(X_val)} ({len(X_val) / len(X):.1%}) | "
+        f"test: {len(X_test)} ({len(X_test) / len(X):.1%})"
+    )
 
     print("Training model...")
-    model = train_model(X, y, full_search=args.full_search)
+    model = train_model(X_train, y_train, full_search=args.full_search)
 
     print("Evaluating...")
-    evaluate_time_holdout(model, X_train, X_test, y_train, y_test)
-    evaluate_baselines(X_train, X_test, y_train, y_test)
+    evaluate_split(model, X_val, y_val, "VALIDATION PERFORMANCE")
+    evaluate_baselines(X_train, X_val, y_train, y_val)
+    evaluate_split(model, X_test, y_test, "FINAL TEST PERFORMANCE")
+    evaluate_baselines(pd.concat([X_train, X_val]), X_test, pd.concat([y_train, y_val]), y_test)
     evaluate_season_backtests(model, feature_df)
 
     print("Saving model...")
-    save_model(model, feature_cols)
+    final_model = clone(model)
+    final_model.fit(pd.concat([X_train, X_val]), pd.concat([y_train, y_val]))
+    save_model(final_model, feature_cols)
 
     print("\nDone.")
 
