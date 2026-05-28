@@ -20,6 +20,7 @@ from .train_model import (
     load_data,
     print_metrics,
     print_confusion_matrix,
+    print_confidence_filtered_evaluation,
     prediction_metrics,
     select_feature_cols,
     select_features_by_validation,
@@ -114,6 +115,7 @@ def evaluate_model(model, X, y, label="COMBINED MODEL PERFORMANCE", plot_roc=Fal
     print(f"\n===== {label} =====")
     print_metrics("Combined", prediction_metrics(y, preds, probs))
     print_confusion_matrix(y, preds, "Combined confusion matrix")
+    print_confidence_filtered_evaluation(y, probs, "Combined confidence-filtered picks")
 
     if plot_roc:
         import matplotlib.pyplot as plt

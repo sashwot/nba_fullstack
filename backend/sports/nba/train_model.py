@@ -1968,6 +1968,62 @@ def print_confusion_matrix(y, preds, label="Confusion matrix"):
     )
 
 
+def confidence_filtered_summary(y, probs, thresholds=None):
+    thresholds = thresholds or [0.50, 0.55, 0.60, 0.65, 0.70, 0.75]
+    y_values = y.to_numpy() if hasattr(y, "to_numpy") else np.asarray(y)
+    probs = np.asarray(probs)
+    confidence = np.maximum(probs, 1 - probs)
+    preds = (probs >= 0.5).astype(int)
+
+    rows = []
+    for threshold in thresholds:
+        mask = confidence >= threshold
+        picked = int(mask.sum())
+        if picked:
+            accuracy = float(accuracy_score(y_values[mask], preds[mask]))
+            avg_confidence = float(confidence[mask].mean())
+        else:
+            accuracy = float("nan")
+            avg_confidence = float("nan")
+
+        rows.append({
+            "threshold": threshold,
+            "picks": picked,
+            "coverage": picked / len(y_values) if len(y_values) else 0.0,
+            "accuracy": accuracy,
+            "avg_confidence": avg_confidence,
+        })
+
+    return pd.DataFrame(rows)
+
+
+def print_confidence_filtered_evaluation(y, probs, label="Confidence-filtered picks"):
+    summary = confidence_filtered_summary(y, probs)
+    print(f"\n{label}:")
+    print(summary.to_string(index=False, formatters={
+        "threshold": "{:.2f}".format,
+        "coverage": "{:.1%}".format,
+        "accuracy": lambda value: "n/a" if pd.isna(value) else f"{value:.4f}",
+        "avg_confidence": lambda value: "n/a" if pd.isna(value) else f"{value:.4f}",
+    }))
+
+    qualifying = summary[(summary["picks"] > 0) & (summary["accuracy"] >= 0.75)]
+    if qualifying.empty:
+        best = summary.loc[summary["accuracy"].idxmax()]
+        print(
+            "No threshold reached 75% accuracy on this split. "
+            f"Best shown threshold was {best['threshold']:.2f} with "
+            f"{best['accuracy']:.4f} accuracy on {int(best['picks'])} pick(s)."
+        )
+    else:
+        first = qualifying.iloc[0]
+        print(
+            f"First threshold reaching 75% accuracy: {first['threshold']:.2f} "
+            f"with {first['accuracy']:.4f} accuracy on {int(first['picks'])} pick(s) "
+            f"({first['coverage']:.1%} coverage)."
+        )
+
+
 def evaluate_model(model, X, y, plot_roc=False):
     preds = model.predict(X)
     probs = model.predict_proba(X)[:, 1]
@@ -1976,6 +2032,7 @@ def evaluate_model(model, X, y, plot_roc=False):
     print("\n===== MODEL PERFORMANCE =====")
     print_metrics("Model", metrics)
     print_confusion_matrix(y, preds)
+    print_confidence_filtered_evaluation(y, probs)
     calibration_bins, _ = calibration_summary(y, probs)
     print("\nCalibration bins:")
     print(calibration_bins.to_string(index=False, formatters={
