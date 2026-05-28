@@ -72,6 +72,7 @@ export default function Quality() {
   const activeColumns = view === 'clean' ? cleanShape[1] : shape[1]
   const droppedCount = quality?.clean?.dropped_columns?.length || 0
   const imputedCount = quality?.clean?.imputed_columns?.length || 0
+  const missingTotal = missingRows.reduce((sum, row) => sum + Number(row.missing || 0), 0)
 
   // Function: handleSportChange
   const handleSportChange = value => {
@@ -81,33 +82,20 @@ export default function Quality() {
   }
 
   return (
-    <div className="fade-up">
-      <div style={{ marginBottom: '2rem' }}>
-        <h1 style={titleStyle}>QUALITY</h1>
-        <p style={{ color: 'var(--muted)', fontSize: 14 }}>
-          Dataset checks and cleaning output
-        </p>
-      </div>
-
-      <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
-        <div style={sectionHeaderStyle}>Sport</div>
-        <div style={segmentedStyle}>
-          {SPORT_OPTIONS.map(option => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => handleSportChange(option.value)}
-              style={segmentButtonStyle(sport === option.value)}
-            >
-              {option.label}
-            </button>
-          ))}
+    <div className="fade-up" style={{ maxWidth: 1180 }}>
+      <section style={headerStyle}>
+        <div>
+          <div style={sectionLabel}>Data quality</div>
+          <h1 style={titleStyle}>Dataset health report</h1>
+          <p style={subtitleStyle}>Inspect raw data, cleaned output, missing values, and sample rows.</p>
         </div>
-      </div>
+        <div style={controlsStyle}>
+          <SegmentedControl options={SPORT_OPTIONS} value={sport} onChange={handleSportChange} />
+          <SegmentedControl options={VIEW_OPTIONS} value={view} onChange={setView} disabled={!quality || loading} />
+        </div>
+      </section>
 
-      {loading && (
-        <LoadingState />
-      )}
+      {loading && <LoadingState />}
 
       {!loading && error && (
         <ErrorState message={error} onRetry={() => setReloadKey(key => key + 1)} />
@@ -115,49 +103,32 @@ export default function Quality() {
 
       {!loading && quality && (
         <>
-          <div style={insightBandStyle}>
-            <div>
-              <div style={sectionHeaderStyle}>Active dataset</div>
-              <div style={{ color: 'var(--text)', fontSize: 15, fontWeight: 700 }}>{quality.label}</div>
-              <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 3 }}>{quality.data_path}</div>
+          <section style={datasetBandStyle}>
+            <div style={{ minWidth: 0 }}>
+              <div style={sectionLabel}>Active dataset</div>
+              <h2 style={datasetTitleStyle}>{quality.label}</h2>
+              <p style={pathStyle}>{quality.data_path}</p>
             </div>
-            <div style={compactStatsStyle}>
-              <span>{droppedCount} dropped</span>
-              <span>{imputedCount} imputed</span>
-              <span>{cleanShape[0]} clean rows</span>
+            <div style={datasetPillsStyle}>
+              <span style={pillStyle}>{droppedCount} dropped</span>
+              <span style={pillStyle}>{imputedCount} imputed</span>
+              <span style={pillStyle}>{cleanShape[0]} clean rows</span>
             </div>
-          </div>
+          </section>
 
-          <div style={{ ...cardStyle, marginBottom: '1.5rem' }}>
-            <div style={sectionHeaderStyle}>View</div>
-            <div style={segmentedStyle}>
-              {VIEW_OPTIONS.map(option => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setView(option.value)}
-                  style={segmentButtonStyle(view === option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <section style={metricsGridStyle}>
+            <MetricCard label={`${view} rows`} value={activeRows} />
+            <MetricCard label={`${view} columns`} value={activeColumns} />
+            <MetricCard label="Missing values" value={missingTotal} />
+            <MetricCard label="Threshold rows" value={quality.clean.missing_value_threshold} />
+          </section>
 
-          <div style={metricsGridStyle}>
-            <MetricCard label={`${view} rows`} value={activeRows} color="var(--accent)" />
-            <MetricCard label={`${view} columns`} value={activeColumns} color="var(--accent2)" />
-            <MetricCard label="Clean rows" value={cleanShape[0]} color="var(--accent)" />
-            <MetricCard label="Clean columns" value={cleanShape[1]} color="var(--accent2)" />
-            <MetricCard label="Threshold rows" value={quality.clean.missing_value_threshold} color="var(--muted)" />
-          </div>
-
-          <div style={twoColumnStyle}>
+          <section className="quality-grid" style={twoColumnStyle}>
             <ListCard title="Dropped columns" items={quality.clean.dropped_columns} emptyText="No columns dropped" />
             <ListCard title="Imputed columns" items={quality.clean.imputed_columns} emptyText="No columns imputed" />
-          </div>
+          </section>
 
-          <div style={twoColumnStyle}>
+          <section className="quality-grid" style={twoColumnStyle}>
             <TableCard
               title={view === 'clean' ? 'Missing values after cleaning' : 'Missing values before cleaning'}
               rows={missingRows}
@@ -174,7 +145,7 @@ export default function Quality() {
                 { key: 'type', label: 'Type' },
               ]}
             />
-          </div>
+          </section>
 
           <TableCard
             title={view === 'clean' ? 'Clean summary stats' : 'Raw summary stats'}
@@ -183,7 +154,7 @@ export default function Quality() {
             wide
           />
 
-          <div style={twoColumnStyle}>
+          <section className="quality-grid" style={twoColumnStyle}>
             <TableCard
               title={view === 'clean' ? `Clean preview (${quality.clean.data?.length || 0} rows from clean_data)` : 'Raw preview'}
               rows={activePreview || []}
@@ -196,38 +167,55 @@ export default function Quality() {
               columns={buildColumns(view === 'clean' ? quality.check.preview : quality.clean.preview)}
               wide
             />
-          </div>
+          </section>
         </>
       )}
     </div>
   )
 }
 
-// Function: MetricCard
-function MetricCard({ label, value, color }) {
+// Function: SegmentedControl
+function SegmentedControl({ options, value, onChange, disabled = false }) {
   return (
-    <div style={cardStyle}>
-      <div style={labelStyle}>{label}</div>
-      <div style={{ fontSize: 28, fontFamily: 'var(--font-display)', color, letterSpacing: 1 }}>
-        {value}
-      </div>
+    <div style={segmentedStyle}>
+      {options.map(option => (
+        <button
+          key={option.value}
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(option.value)}
+          style={segmentButtonStyle(value === option.value, disabled)}
+        >
+          {option.label}
+        </button>
+      ))}
     </div>
+  )
+}
+
+// Function: MetricCard
+function MetricCard({ label, value }) {
+  return (
+    <article style={cardStyle}>
+      <div style={labelStyle}>{label}</div>
+      <div style={metricValueStyle}>{value}</div>
+    </article>
   )
 }
 
 // Function: ListCard
 function ListCard({ title, items, emptyText }) {
   return (
-    <div style={cardStyle}>
-      <div style={sectionHeaderStyle}>{title}</div>
+    <article style={cardStyle}>
+      <div style={panelTitleStyle}>{title}</div>
       {items.length ? (
         <div style={chipWrapStyle}>
           {items.map(item => <span key={item} style={chipStyle}>{item}</span>)}
         </div>
       ) : (
-        <div style={{ color: 'var(--muted)', fontSize: 13 }}>{emptyText}</div>
+        <div style={emptyInlineStyle}>{emptyText}</div>
       )}
-    </div>
+    </article>
   )
 }
 
@@ -249,8 +237,8 @@ function LoadingState() {
 function ErrorState({ message, onRetry }) {
   return (
     <div style={{ ...cardStyle, borderColor: 'rgba(248, 81, 73, 0.38)' }}>
-      <div style={{ ...sectionHeaderStyle, color: 'var(--danger)' }}>Could not load quality report</div>
-      <div style={{ color: 'var(--text2)', fontSize: 14, marginBottom: 16 }}>{message}</div>
+      <div style={{ ...panelTitleStyle, color: 'var(--danger)' }}>Could not load quality report</div>
+      <div style={{ color: 'var(--text2)', fontSize: 14, marginTop: 8, marginBottom: 16 }}>{message}</div>
       <button type="button" onClick={onRetry} style={primaryButtonStyle}>
         Retry
       </button>
@@ -263,36 +251,36 @@ function TableCard({ title, rows, columns, wide = false }) {
   const visibleRows = rows.slice(0, 12)
 
   return (
-    <div style={{ ...cardStyle, marginTop: '1.5rem', overflowX: 'auto' }}>
-      <div style={sectionHeaderStyle}>{title}</div>
+    <article style={{ ...cardStyle, overflowX: 'auto' }}>
+      <div style={panelTitleStyle}>{title}</div>
       {!rows.length ? (
-        <div style={{ color: 'var(--muted)', fontSize: 13 }}>No rows to show</div>
+        <div style={emptyInlineStyle}>No rows to show</div>
       ) : (
-      <table style={{ width: '100%', minWidth: wide ? 720 : 360, borderCollapse: 'collapse' }}>
-        <thead>
-          <tr>
-            {columns.map(column => (
-              <th key={column.key} style={thStyle}>{column.label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {visibleRows.map((row, index) => (
-            <tr key={index}>
+        <table style={{ width: '100%', minWidth: wide ? 720 : 360, borderCollapse: 'collapse', marginTop: 12 }}>
+          <thead>
+            <tr>
               {columns.map(column => (
-                <td key={column.key} style={tdStyle}>{formatCell(row[column.key])}</td>
+                <th key={column.key} style={thStyle}>{column.label}</th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {visibleRows.map((row, index) => (
+              <tr key={index}>
+                {columns.map(column => (
+                  <td key={column.key} style={tdStyle}>{formatCell(row[column.key])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
       {rows.length > visibleRows.length && (
         <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 10 }}>
           Showing {visibleRows.length} of {rows.length} rows
         </div>
       )}
-    </div>
+    </article>
   )
 }
 
@@ -307,117 +295,172 @@ function buildColumns(rows) {
 
 // Function: formatCell
 function formatCell(value) {
-  if (value === null || value === undefined || value === '') return '—'
+  if (value === null || value === undefined || value === '') return '-'
   if (typeof value === 'number') return Number.isInteger(value) ? value : value.toFixed(3)
   return String(value)
 }
 
-const titleStyle = {
-  fontFamily: 'var(--font-display)',
-  fontSize: 42,
-  letterSpacing: 2,
-  color: 'var(--accent)',
-  marginBottom: '0.25rem',
-}
-
-const cardStyle = {
-  background: 'var(--card)',
-  border: '1px solid var(--border)',
-  borderRadius: 8,
-  padding: '1.25rem',
-}
-
-const insightBandStyle = {
+const headerStyle = {
   display: 'flex',
-  alignItems: 'center',
   justifyContent: 'space-between',
-  gap: 16,
-  background: 'linear-gradient(180deg, rgba(230, 237, 243, 0.07), rgba(230, 237, 243, 0.03))',
-  border: '1px solid var(--border)',
-  borderRadius: 8,
-  padding: '1.25rem',
+  alignItems: 'flex-start',
+  gap: 18,
   marginBottom: '1.5rem',
   flexWrap: 'wrap',
 }
 
-const compactStatsStyle = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8,
-  color: 'var(--text2)',
-  fontSize: 12,
-  fontWeight: 700,
-  textTransform: 'uppercase',
-  letterSpacing: 1,
-  flexWrap: 'wrap',
-}
-
-const labelStyle = {
-  fontSize: 12,
+const sectionLabel = {
+  fontSize: 11,
   color: 'var(--muted)',
   textTransform: 'uppercase',
   letterSpacing: 1,
   marginBottom: 8,
+  fontWeight: 800,
 }
 
-const sectionHeaderStyle = {
-  ...labelStyle,
+const titleStyle = {
+  fontFamily: 'var(--font-display)',
+  fontSize: 38,
+  lineHeight: 1,
   color: 'var(--text)',
-  marginBottom: '1rem',
+}
+
+const subtitleStyle = {
+  color: 'var(--muted)',
+  fontSize: 14,
+  marginTop: 8,
+}
+
+const controlsStyle = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 10,
+  justifyContent: 'flex-end',
 }
 
 const segmentedStyle = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(2, minmax(0, 180px))',
-  gap: 8,
-  maxWidth: 380,
+  display: 'flex',
+  gap: 6,
+  background: 'var(--card)',
+  border: '1px solid rgba(255,255,255,0.09)',
+  borderRadius: 8,
+  padding: 4,
 }
 
 // Function: segmentButtonStyle
-const segmentButtonStyle = active => ({
-  minHeight: 42,
-  padding: '9px 12px',
-  borderRadius: 8,
-  border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
-  background: active ? 'rgba(230, 237, 243, 0.12)' : 'var(--surface)',
-  color: active ? 'var(--accent)' : 'var(--text)',
-  fontWeight: 700,
-  fontSize: 13,
+const segmentButtonStyle = (active, disabled) => ({
+  minHeight: 34,
+  padding: '0 10px',
+  borderRadius: 6,
+  border: 'none',
+  background: active ? 'rgba(230, 237, 243, 0.14)' : 'transparent',
+  color: active ? 'var(--text)' : 'var(--muted)',
+  fontWeight: 800,
+  fontSize: 12,
+  opacity: disabled ? 0.5 : 1,
 })
 
-const primaryButtonStyle = {
-  minHeight: 40,
-  padding: '9px 14px',
+const datasetBandStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 16,
+  background: 'var(--card)',
+  border: '1px solid rgba(255,255,255,0.09)',
   borderRadius: 8,
-  border: '1px solid var(--accent)',
-  background: 'var(--accent)',
-  color: '#0a0c10',
+  padding: '1.25rem',
+  marginBottom: '1rem',
+  flexWrap: 'wrap',
+}
+
+const datasetTitleStyle = {
+  fontFamily: 'var(--font-display)',
+  fontSize: 30,
+  lineHeight: 1,
+  color: 'var(--text)',
+}
+
+const pathStyle = {
+  color: 'var(--muted)',
+  fontSize: 12,
+  marginTop: 6,
+  overflowWrap: 'anywhere',
+}
+
+const datasetPillsStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  flexWrap: 'wrap',
+}
+
+const pillStyle = {
+  minHeight: 28,
+  display: 'inline-flex',
+  alignItems: 'center',
+  border: '1px solid rgba(255,255,255,0.10)',
+  borderRadius: 999,
+  padding: '0 10px',
+  background: 'var(--surface)',
+  color: 'var(--muted)',
+  fontSize: 12,
   fontWeight: 800,
-  fontSize: 13,
+}
+
+const cardStyle = {
+  background: 'var(--card)',
+  border: '1px solid rgba(255,255,255,0.09)',
+  borderRadius: 8,
+  padding: '1.25rem',
 }
 
 const metricsGridStyle = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-  gap: 16,
-  marginBottom: '1.5rem',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+  gap: 12,
+  marginBottom: '1rem',
+}
+
+const labelStyle = {
+  fontSize: 11,
+  color: 'var(--muted)',
+  textTransform: 'uppercase',
+  letterSpacing: 1,
+  marginBottom: 8,
+  fontWeight: 800,
+}
+
+const metricValueStyle = {
+  fontFamily: 'var(--font-display)',
+  fontSize: 30,
+  lineHeight: 1,
+  color: 'var(--text)',
 }
 
 const twoColumnStyle = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
   gap: 16,
-  marginBottom: '1.5rem',
+  marginBottom: '1rem',
+}
+
+const panelTitleStyle = {
+  fontSize: 13,
+  fontWeight: 800,
+  color: 'var(--text)',
+  textTransform: 'uppercase',
+  letterSpacing: 1,
 }
 
 const chipWrapStyle = {
   display: 'flex',
   flexWrap: 'wrap',
   gap: 8,
+  marginTop: 12,
 }
 
 const chipStyle = {
-  border: '1px solid var(--border2)',
+  border: '1px solid rgba(255,255,255,0.10)',
   borderRadius: 8,
   padding: '6px 8px',
   background: 'var(--surface)',
@@ -425,23 +468,40 @@ const chipStyle = {
   fontSize: 12,
 }
 
+const emptyInlineStyle = {
+  color: 'var(--muted)',
+  fontSize: 13,
+  marginTop: 12,
+}
+
 const thStyle = {
   ...labelStyle,
   textAlign: 'left',
   padding: '0.75rem',
-  borderBottom: '1px solid var(--border)',
+  borderBottom: '1px solid rgba(255,255,255,0.09)',
   whiteSpace: 'nowrap',
 }
 
 const tdStyle = {
   padding: '0.75rem',
-  borderBottom: '1px solid var(--border)',
+  borderBottom: '1px solid rgba(255,255,255,0.09)',
   color: 'var(--text)',
   fontSize: 13,
   maxWidth: 240,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
+}
+
+const primaryButtonStyle = {
+  minHeight: 40,
+  padding: '0 14px',
+  borderRadius: 8,
+  border: '1px solid var(--accent)',
+  background: 'var(--accent)',
+  color: '#0a0c10',
+  fontWeight: 800,
+  fontSize: 13,
 }
 
 // Function: skeletonLineStyle

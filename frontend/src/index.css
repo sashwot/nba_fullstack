@@ -162,6 +162,10 @@ button:disabled {
   .accuracy-grid {
     grid-template-columns: 1fr !important;
   }
+
+  .quality-grid {
+    grid-template-columns: 1fr !important;
+  }
 }
 
 .app-shell {
