@@ -1,23 +1,40 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
-import useAuthStore from './hooks/useAuth'
-import Login from './pages/Login'
-import Register from './pages/Register'
-import Dashboard from './pages/Dashboard'
-import Predict from './pages/Predict'
-import History from './pages/History'
-import Accuracy from './pages/Accuracy'
-import Quality from './pages/Quality'
-import WatchPartyHome from './pages/WatchPartyHome'
-import WatchPartyCreate from './pages/WatchPartyCreate'
-import WatchPartyJoin from './pages/WatchPartyJoin'
-import WatchPartyRoom from './pages/WatchPartyRoom'
 import Layout from './components/Layout'
+
+const Login = lazy(() => import('./pages/Login'))
+const Register = lazy(() => import('./pages/Register'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Predict = lazy(() => import('./pages/Predict'))
+const History = lazy(() => import('./pages/History'))
+const Accuracy = lazy(() => import('./pages/Accuracy'))
+const Quality = lazy(() => import('./pages/Quality'))
+const WatchPartyHome = lazy(() => import('./pages/WatchPartyHome'))
+const WatchPartyCreate = lazy(() => import('./pages/WatchPartyCreate'))
+const WatchPartyJoin = lazy(() => import('./pages/WatchPartyJoin'))
+const WatchPartyRoom = lazy(() => import('./pages/WatchPartyRoom'))
 
 // Function: PrivateRoute
 function PrivateRoute({ children }) {
   const token = localStorage.getItem('token')
   return token ? children : <Navigate to="/login" replace />
+}
+
+// Function: RouteFallback
+function RouteFallback() {
+  return (
+    <main style={{
+      minHeight: '100vh',
+      display: 'grid',
+      placeItems: 'center',
+      background: 'var(--bg)',
+      color: 'var(--text)',
+      fontFamily: "'DM Sans', sans-serif",
+    }}>
+      <span>Loading...</span>
+    </main>
+  )
 }
 
 // Function: App
@@ -35,26 +52,28 @@ export default function App() {
           },
         }}
       />
-      <Routes>
-        <Route path="/login"    element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/" element={
-          <PrivateRoute>
-            <Layout />
-          </PrivateRoute>
-        }>
-          <Route index          element={<Dashboard />} />
-          <Route path="predict" element={<Predict />} />
-          <Route path="history" element={<History />} />
-          <Route path="accuracy" element={<Accuracy />} />
-          <Route path="quality" element={<Quality />} />
-          <Route path="watchparty" element={<WatchPartyHome />} />
-          <Route path="watchparty/create" element={<WatchPartyCreate />} />
-          <Route path="watchparty/join" element={<WatchPartyJoin />} />
-          <Route path="watchparty/:id" element={<WatchPartyRoom />} />
-        </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          <Route path="/login"    element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/" element={
+            <PrivateRoute>
+              <Layout />
+            </PrivateRoute>
+          }>
+            <Route index          element={<Dashboard />} />
+            <Route path="predict" element={<Predict />} />
+            <Route path="history" element={<History />} />
+            <Route path="accuracy" element={<Accuracy />} />
+            <Route path="quality" element={<Quality />} />
+            <Route path="watchparty" element={<WatchPartyHome />} />
+            <Route path="watchparty/create" element={<WatchPartyCreate />} />
+            <Route path="watchparty/join" element={<WatchPartyJoin />} />
+            <Route path="watchparty/:id" element={<WatchPartyRoom />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }
