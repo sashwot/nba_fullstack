@@ -358,10 +358,65 @@ export default function WatchPartyRoom() {
   }
 
   const isOwner = user?.id === party.owner_id
+  const memberStrip = (
+    <div className="watchparty-member-strip" aria-label="Party members">
+      {party.members.map(member => (
+        <div key={member.id} className="watchparty-member-chip" title={member.name || member.username}>
+          <Avatar name={member.name || member.username} color={member.avatar_color} size={22} />
+          <span className="watchparty-member-name">{member.name || member.username}</span>
+          {member.id === party.owner_id && <span style={{ fontSize: 10, color: 'var(--accent)' }}>host</span>}
+        </div>
+      ))}
+    </div>
+  )
+
+  const chatPanel = (
+    <Card style={{ padding: 0, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '0.85rem 1rem', borderBottom: '1px solid rgba(255,255,255,0.09)' }}>
+        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Group chat</div>
+        <span style={{ color: 'var(--muted)', fontSize: 12 }}>{messages.length}</span>
+      </div>
+      <div ref={chatRef} className="watchparty-chat-list">
+        {messages.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', margin: 'auto' }}>No messages yet. Say something.</p>}
+        {messages.map(message => (
+          <div key={message.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+            <Avatar name={message.user.name || message.user.username} color={message.user.avatar_color} size={26} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'baseline', marginBottom: 2, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: message.user.id === user?.id ? 'var(--danger)' : 'var(--text)' }}>{message.user.name || message.user.username}</span>
+                <span style={{ fontSize: 10, color: 'var(--muted)' }}>{formatTime(message.created_at)}</span>
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.5, overflowWrap: 'anywhere' }}>{message.content}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div style={{ borderTop: '1px solid rgba(255,255,255,0.09)', display: 'flex', gap: 0 }}>
+        <input
+          value={chatInput}
+          onChange={e => setChatInput(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && send()}
+          placeholder="Say something..."
+          style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', padding: '12px 14px', color: 'var(--text)', fontSize: 13, outline: 'none' }}
+        />
+        <button onClick={send} disabled={sending || !chatInput.trim()} style={{
+          background: 'var(--danger)',
+          border: 'none',
+          padding: '0 18px',
+          color: '#fff',
+          fontSize: 16,
+          cursor: 'pointer',
+          opacity: (!chatInput.trim() || sending) ? 0.4 : 1,
+        }}>
+          Send
+        </button>
+      </div>
+    </Card>
+  )
 
   return (
-    <div style={{ maxWidth: 760 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
+    <div className="watchparty-room">
+      <div className="watchparty-topbar">
         <button onClick={() => navigate('/watchparty')} style={{ background: 'none', border: 'none', color: 'var(--muted)', fontSize: 14 }}>
           Back to WatchParty
         </button>
@@ -372,199 +427,151 @@ export default function WatchPartyRoom() {
         )}
       </div>
 
-      <div style={{ background: 'linear-gradient(135deg, #151629, #111827)', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 8, padding: '1.25rem', marginBottom: '1rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-          <LiveDot />
-          <PlatformBadge platform={party.platform} />
-        </div>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 34, fontWeight: 700, color: '#fff', marginBottom: 4 }}>{party.name}</h1>
-        <p style={{ color: 'var(--muted)', fontSize: 13 }}>{party.members.length} members · {party.sport}</p>
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, background: 'var(--card)', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 8, padding: '0.75rem 1rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
-        <div>
-          <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 2, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Invite code</div>
-          <div style={{ fontFamily: 'monospace', fontSize: 18, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--text)' }}>{party.invite_code}</div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Btn variant="ghost" onClick={copyCode} style={{ padding: '7px 14px', fontSize: 12 }}>Copy Code</Btn>
-          {isOwner && (
-            <>
-              <Btn onClick={copyInviteLink} style={{ padding: '7px 14px', fontSize: 12 }}>Copy Invite Link</Btn>
-              <Btn variant="ghost" onClick={shareInviteLink} style={{ padding: '7px 14px', fontSize: 12 }}>Share</Btn>
-            </>
-          )}
-        </div>
-      </div>
-
-      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Watch on</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 10, marginBottom: '1.25rem' }}>
-        {['youtube', 'roku', 'prime'].map(platform => {
-          const isActive = party.platform === platform
-          const colors = { youtube: '#ff5656', roku: '#58a6ff', prime: '#f0b45b' }
-          const icons = { youtube: '📺', roku: '🎬', prime: '🛒' }
-          return (
-            <a key={platform} href={PLATFORM_URLS[platform]} target="_blank" rel="noopener noreferrer" style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              padding: '0.9rem 0.5rem',
-              background: isActive ? 'rgba(255,255,255,0.04)' : 'var(--card)',
-              border: `1px solid ${isActive ? colors[platform] : 'rgba(255,255,255,0.09)'}`,
-              borderRadius: 8,
-              textDecoration: 'none',
-            }}>
-              <span style={{ fontSize: 22 }}>{icons[platform]}</span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: isActive ? colors[platform] : 'var(--muted)' }}>{PLATFORM_LABELS[platform]}</span>
-              {isActive && <span style={{ fontSize: 10, color: colors[platform], fontWeight: 600 }}>Party pick</span>}
-            </a>
-          )
-        })}
-      </div>
-
-      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Watch sync</div>
-      <Card style={{ marginBottom: '1.25rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ fontFamily: 'var(--font-display)', fontSize: 26, lineHeight: 1 }}>
-              {watchState.playing ? 'Playing' : 'Paused'} at {watchState.timestamp}
-            </div>
-            <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4 }}>
-              {watchState.updatedAt
-                ? `${watchState.hostName || 'Host'} updated this at ${formatTime(watchState.updatedAt)}`
-                : 'Open your streaming app, then match the host timestamp.'}
-            </p>
-          </div>
-          <a href={PLATFORM_URLS[party.platform]} target="_blank" rel="noopener noreferrer" style={{
-            padding: '8px 12px',
-            border: '1px solid rgba(255,255,255,0.14)',
-            borderRadius: 8,
-            color: 'var(--text)',
-            fontSize: 13,
-          }}>
-            Open {PLATFORM_LABELS[party.platform]}
-          </a>
-        </div>
-
-        {isOwner && (
-          <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
-            <input
-              value={timestampInput}
-              onChange={event => setTimestampInput(event.target.value)}
-              placeholder="00:00:00"
-              style={{
-                width: 120,
-                background: 'var(--surface)',
-                border: '1px solid rgba(255,255,255,0.12)',
-                borderRadius: 8,
-                padding: '9px 10px',
-                color: 'var(--text)',
-                fontFamily: 'monospace',
-                fontSize: 14,
-              }}
-            />
-            <Btn onClick={() => broadcastWatchSync(true)}>Sync Play</Btn>
-            <Btn variant="ghost" onClick={() => broadcastWatchSync(false)}>Sync Pause</Btn>
-          </div>
-        )}
-      </Card>
-
-      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Host screen</div>
-      <Card style={{ marginBottom: '1.25rem', padding: 0, overflow: 'hidden' }}>
-        <div style={{
-          aspectRatio: '16 / 9',
-          background: '#05070a',
-          borderBottom: '1px solid rgba(255,255,255,0.09)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          position: 'relative',
-        }}>
-          {isOwner ? (
-            <video ref={localVideoRef} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'contain', display: sharing ? 'block' : 'none' }} />
-          ) : (
-            <video ref={remoteVideoRef} autoPlay playsInline controls style={{ width: '100%', height: '100%', objectFit: 'contain', display: remoteActive ? 'block' : 'none' }} />
-          )}
-          {((isOwner && !sharing) || (!isOwner && !remoteActive)) && (
-            <div style={{ textAlign: 'center', padding: 24 }}>
-              <div style={{ fontFamily: 'var(--font-display)', fontSize: 26, marginBottom: 6 }}>
-                {isOwner ? 'Share your screen' : 'Waiting for host'}
-              </div>
-              <p style={{ color: 'var(--muted)', fontSize: 13, maxWidth: 420 }}>
-                {isOwner
-                  ? 'Share a tab, window, or screen with the party. Protected streaming video may appear black.'
-                  : 'The host can start sharing a tab, window, or screen from this room.'}
-              </p>
-            </div>
-          )}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '0.85rem 1rem', flexWrap: 'wrap' }}>
-          <span style={{ color: 'var(--muted)', fontSize: 12 }}>
-            {screenStatus === 'sharing' ? 'You are sharing' : screenStatus === 'host-sharing' ? 'Host is sharing' : 'No active screen share'}
-          </span>
-          {isOwner && (
-            sharing ? (
-              <Btn variant="ghost" onClick={() => stopShare()} style={{ color: 'var(--danger)', borderColor: 'rgba(248,81,73,0.3)' }}>Stop Sharing</Btn>
-            ) : (
-              <Btn onClick={startShare}>Share Screen</Btn>
-            )
-          )}
-        </div>
-      </Card>
-
-      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Members</div>
-      <Card style={{ marginBottom: '1.25rem' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {party.members.map(member => (
-            <div key={member.id} style={{ display: 'flex', alignItems: 'center', gap: 7, background: 'var(--surface)', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 20, padding: '4px 10px 4px 4px' }}>
-              <Avatar name={member.name || member.username} color={member.avatar_color} size={22} />
-              <span style={{ fontSize: 12, color: 'var(--muted)' }}>{member.name || member.username}</span>
-              {member.id === party.owner_id && <span style={{ fontSize: 10, color: 'var(--accent)' }}>host</span>}
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Group chat</div>
-      <Card style={{ marginBottom: '1rem', padding: 0, overflow: 'hidden' }}>
-        <div ref={chatRef} style={{ height: 240, overflowY: 'auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {messages.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 13, textAlign: 'center', margin: 'auto' }}>No messages yet. Say something.</p>}
-          {messages.map(message => (
-            <div key={message.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-              <Avatar name={message.user.name || message.user.username} color={message.user.avatar_color} size={26} />
-              <div>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'baseline', marginBottom: 2 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: message.user.id === user?.id ? 'var(--danger)' : 'var(--text)' }}>{message.user.name || message.user.username}</span>
-                  <span style={{ fontSize: 10, color: 'var(--muted)' }}>{formatTime(message.created_at)}</span>
+      <div className="watchparty-theater">
+        <div className="watchparty-stage">
+          <div style={{ background: 'linear-gradient(135deg, #151629, #111827)', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 8, padding: '1rem', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, marginBottom: 12, flexWrap: 'wrap' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+                  <LiveDot />
+                  <PlatformBadge platform={party.platform} />
+                  <span style={{ color: 'var(--muted)', fontSize: 12 }}>{party.members.length} members · {party.sport}</span>
                 </div>
-                <div style={{ fontSize: 13, color: 'var(--text)', lineHeight: 1.5 }}>{message.content}</div>
+                <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 34, lineHeight: 1, fontWeight: 700, color: '#fff', marginBottom: 4 }}>{party.name}</h1>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <div style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--text)', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 8, padding: '6px 10px' }}>{party.invite_code}</div>
+                <Btn variant="ghost" onClick={copyCode} style={{ padding: '7px 12px', fontSize: 12 }}>Copy Code</Btn>
+                {isOwner && (
+                  <>
+                    <Btn onClick={copyInviteLink} style={{ padding: '7px 12px', fontSize: 12 }}>Copy Invite Link</Btn>
+                    <Btn variant="ghost" onClick={shareInviteLink} style={{ padding: '7px 12px', fontSize: 12 }}>Share</Btn>
+                  </>
+                )}
               </div>
             </div>
-          ))}
+            {memberStrip}
+          </div>
+
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Host screen</div>
+          <Card style={{ marginBottom: '1rem', padding: 0, overflow: 'hidden' }}>
+            <div className="watchparty-screen">
+              {isOwner ? (
+                <video ref={localVideoRef} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'contain', display: sharing ? 'block' : 'none' }} />
+              ) : (
+                <video ref={remoteVideoRef} autoPlay playsInline controls style={{ width: '100%', height: '100%', objectFit: 'contain', display: remoteActive ? 'block' : 'none' }} />
+              )}
+              {((isOwner && !sharing) || (!isOwner && !remoteActive)) && (
+                <div style={{ textAlign: 'center', padding: 24 }}>
+                  <div style={{ fontFamily: 'var(--font-display)', fontSize: 30, marginBottom: 6 }}>
+                    {isOwner ? 'Share your screen' : 'Waiting for host'}
+                  </div>
+                  <p style={{ color: 'var(--muted)', fontSize: 13, maxWidth: 420 }}>
+                    {isOwner
+                      ? 'Share a tab, window, or screen with the party. Protected streaming video may appear black.'
+                      : 'The host can start sharing a tab, window, or screen from this room.'}
+                  </p>
+                </div>
+              )}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '0.85rem 1rem', flexWrap: 'wrap' }}>
+              <span style={{ color: 'var(--muted)', fontSize: 12 }}>
+                {screenStatus === 'sharing' ? 'You are sharing' : screenStatus === 'host-sharing' ? 'Host is sharing' : 'No active screen share'}
+              </span>
+              {isOwner && (
+                sharing ? (
+                  <Btn variant="ghost" onClick={() => stopShare()} style={{ color: 'var(--danger)', borderColor: 'rgba(248,81,73,0.3)' }}>Stop Sharing</Btn>
+                ) : (
+                  <Btn onClick={startShare}>Share Screen</Btn>
+                )
+              )}
+            </div>
+          </Card>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, marginBottom: '1rem' }}>
+            <Card>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Watch sync</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontFamily: 'var(--font-display)', fontSize: 26, lineHeight: 1 }}>
+                    {watchState.playing ? 'Playing' : 'Paused'} at {watchState.timestamp}
+                  </div>
+                  <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4 }}>
+                    {watchState.updatedAt
+                      ? `${watchState.hostName || 'Host'} updated this at ${formatTime(watchState.updatedAt)}`
+                      : 'Open your streaming app, then match the host timestamp.'}
+                  </p>
+                </div>
+                <a href={PLATFORM_URLS[party.platform]} target="_blank" rel="noopener noreferrer" style={{
+                  padding: '8px 12px',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  borderRadius: 8,
+                  color: 'var(--text)',
+                  fontSize: 13,
+                }}>
+                  Open {PLATFORM_LABELS[party.platform]}
+                </a>
+              </div>
+
+              {isOwner && (
+                <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+                  <input
+                    value={timestampInput}
+                    onChange={event => setTimestampInput(event.target.value)}
+                    placeholder="00:00:00"
+                    style={{
+                      width: 120,
+                      background: 'var(--surface)',
+                      border: '1px solid rgba(255,255,255,0.12)',
+                      borderRadius: 8,
+                      padding: '9px 10px',
+                      color: 'var(--text)',
+                      fontFamily: 'monospace',
+                      fontSize: 14,
+                    }}
+                  />
+                  <Btn onClick={() => broadcastWatchSync(true)}>Sync Play</Btn>
+                  <Btn variant="ghost" onClick={() => broadcastWatchSync(false)}>Sync Pause</Btn>
+                </div>
+              )}
+            </Card>
+
+            <Card>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Watch on</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8 }}>
+                {['youtube', 'roku', 'prime'].map(platform => {
+                  const isActive = party.platform === platform
+                  const colors = { youtube: '#ff5656', roku: '#58a6ff', prime: '#f0b45b' }
+                  const icons = { youtube: 'TV', roku: 'Roku', prime: 'Prime' }
+                  return (
+                    <a key={platform} href={PLATFORM_URLS[platform]} target="_blank" rel="noopener noreferrer" style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      minHeight: 44,
+                      padding: '8px 10px',
+                      background: isActive ? 'rgba(255,255,255,0.04)' : 'var(--surface)',
+                      border: `1px solid ${isActive ? colors[platform] : 'rgba(255,255,255,0.09)'}`,
+                      borderRadius: 8,
+                      color: isActive ? colors[platform] : 'var(--muted)',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      textAlign: 'center',
+                    }}>
+                      {icons[platform]}
+                    </a>
+                  )
+                })}
+              </div>
+            </Card>
+          </div>
         </div>
-        <div style={{ borderTop: '1px solid rgba(255,255,255,0.09)', display: 'flex', gap: 0 }}>
-          <input
-            value={chatInput}
-            onChange={e => setChatInput(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && send()}
-            placeholder="Say something..."
-            style={{ flex: 1, background: 'transparent', border: 'none', padding: '12px 14px', color: 'var(--text)', fontSize: 13, outline: 'none' }}
-          />
-          <button onClick={send} disabled={sending || !chatInput.trim()} style={{
-            background: 'var(--danger)',
-            border: 'none',
-            padding: '0 18px',
-            color: '#fff',
-            fontSize: 16,
-            cursor: 'pointer',
-            opacity: (!chatInput.trim() || sending) ? 0.4 : 1,
-          }}>
-            Send
-          </button>
-        </div>
-      </Card>
+
+        <aside className="watchparty-chat-rail">
+          {chatPanel}
+        </aside>
+      </div>
+
       <Toast message={toast} />
     </div>
   )
