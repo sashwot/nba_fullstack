@@ -9,7 +9,7 @@ export default function WatchPartyViewer() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const inviteCode = (searchParams.get('code') || '').toUpperCase()
-  const { user } = useAuthStore()
+  const { user, token, logout } = useAuthStore()
   const [party, setParty] = useState(null)
   const [loading, setLoading] = useState(true)
   const [joining, setJoining] = useState(false)
@@ -19,6 +19,8 @@ export default function WatchPartyViewer() {
   const viewerPath = `/watchparty/view?code=${encodeURIComponent(inviteCode)}`
   const loginPath = `/login?redirect=${encodeURIComponent(viewerPath)}`
   const registerPath = `/register?redirect=${encodeURIComponent(viewerPath)}`
+  const isSignedIn = !!user && !!token
+  const isHostAccount = isSignedIn && party?.owner_id === user.id
 
   // Function: showToast
   const showToast = (message) => {
@@ -41,8 +43,13 @@ export default function WatchPartyViewer() {
 
   // Function: handleJoin
   const handleJoin = async () => {
-    if (!user) {
+    if (!isSignedIn) {
       showToast('Sign in or create an account before joining')
+      return
+    }
+
+    if (isHostAccount) {
+      navigate(`/watchparty/${party.id}`)
       return
     }
 
@@ -54,6 +61,12 @@ export default function WatchPartyViewer() {
       showToast(getErrorMessage(err, 'Could not join this party'))
       setJoining(false)
     }
+  }
+
+  // Function: handleUseAnotherAccount
+  const handleUseAnotherAccount = () => {
+    logout()
+    showToast('Signed out. Choose an account for this invite.')
   }
 
   if (loading) {
@@ -90,8 +103,13 @@ export default function WatchPartyViewer() {
               </div>
               <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 40, lineHeight: 1, marginBottom: 6 }}>{party.name}</h1>
               <p style={{ color: 'var(--muted)', fontSize: 14 }}>
-                Join with your own account to view the host screen, send chat messages, and sync with the party.
+                Join with a viewer account to view the host screen, send chat messages, and sync with the party.
               </p>
+              {isHostAccount && (
+                <p style={{ color: 'var(--danger)', fontSize: 13, marginTop: 8 }}>
+                  You are signed in as the host in this browser. Use another account to test the viewer invite.
+                </p>
+              )}
             </div>
             <div style={{ color: 'var(--muted)', fontSize: 12, fontFamily: 'monospace', letterSpacing: '0.08em', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8, padding: '6px 10px' }}>
               {party.invite_code}
@@ -100,18 +118,23 @@ export default function WatchPartyViewer() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <Btn onClick={handleJoin} loading={joining}>
-              Join Party
+              {isHostAccount ? 'Open Host Room' : 'Join Party'}
             </Btn>
-            {!user && (
+            {!isSignedIn && (
               <>
                 <Link to={loginPath} style={secondaryLinkStyle}>Sign in</Link>
                 <Link to={registerPath} style={secondaryLinkStyle}>Sign up</Link>
               </>
             )}
-            {user && (
+            {isSignedIn && (
               <span style={{ color: 'var(--muted)', fontSize: 13 }}>
                 Joining as {user.username}
               </span>
+            )}
+            {isSignedIn && (
+              <button type="button" onClick={handleUseAnotherAccount} style={linkButtonStyle}>
+                Use another account
+              </button>
             )}
           </div>
         </Card>
@@ -127,4 +150,12 @@ const secondaryLinkStyle = {
   borderRadius: 8,
   color: 'var(--text)',
   fontSize: 13,
+}
+
+const linkButtonStyle = {
+  background: 'none',
+  border: 'none',
+  color: 'var(--accent2)',
+  fontSize: 13,
+  padding: '8px 4px',
 }

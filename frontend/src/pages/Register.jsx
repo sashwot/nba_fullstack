@@ -12,7 +12,7 @@ export default function Register() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const redirectParam = searchParams.get('redirect') || '/dashboard'
-  const redirect = redirectParam.startsWith('/') ? redirectParam : '/dashboard'
+  const redirect = redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/dashboard'
 
   // Function: handleSubmit
   const handleSubmit = async (e) => {

@@ -39,7 +39,10 @@ api.interceptors.response.use(
   err => {
     if (err.response?.status === 401) {
       localStorage.removeItem('token')
-      window.location.href = '/login'
+      localStorage.removeItem('user')
+      const currentPath = `${window.location.pathname}${window.location.search}`
+      const redirect = currentPath === '/login' ? '/dashboard' : currentPath
+      window.location.href = `/login?redirect=${encodeURIComponent(redirect)}`
     }
     return Promise.reject(err)
   }
