@@ -113,12 +113,14 @@ def predict(
     user   : User    = Depends(get_current_user)
 ):
     result = run_model(req)
+    home_team = result.get("home_team", req.home_team)
+    away_team = result.get("away_team", req.away_team)
 
     # Persist to MySQL
     record = Prediction(
         user_id              = user.id,
-        home_team            = req.home_team,
-        away_team            = req.away_team,
+        home_team            = home_team,
+        away_team            = away_team,
         home_win_probability = result["home_win_probability"],
         away_win_probability = result["away_win_probability"],
         predicted_winner     = result["predicted_winner"],

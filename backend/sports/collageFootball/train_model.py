@@ -49,6 +49,21 @@ OPTIONAL_TEAM_STATS = {
         ("awayDefensiveEfficiency", "away_defensive_efficiency", "awayDefensiveEpa", "away_defensive_epa"),
     ),
 }
+
+COLLEGE_FOOTBALL_TEAM_ALIASES = {
+    "arizona state": "Arizona St.",
+    "army": "Army West Point",
+    "army black knights": "Army West Point",
+    "boise state": "Boise St.",
+    "iowa state": "Iowa St.",
+    "kansas state": "Kansas St.",
+    "miami": "Miami (FL)",
+    "miami fl": "Miami (FL)",
+    "miami florida": "Miami (FL)",
+    "ohio state": "Ohio St.",
+    "penn state": "Penn St.",
+    "usc": "Southern California",
+}
 FEATURE_COLS = [
     "home_points_last5",
     "away_points_last5",
@@ -85,6 +100,45 @@ FEATURE_COLS = [
     "neutral_site",
     "conference_game",
 ]
+
+
+# Function: _team_key
+def _team_key(team_name: str) -> str:
+    return (
+        str(team_name)
+        .strip()
+        .lower()
+        .replace(".", "")
+        .replace("(", "")
+        .replace(")", "")
+        .replace("-", " ")
+    )
+
+
+# Function: normalize_college_football_team_name
+def normalize_college_football_team_name(team_name: str, teams=None) -> str:
+    if teams and team_name in teams:
+        return team_name
+
+    team_key = _team_key(team_name)
+    canonical = COLLEGE_FOOTBALL_TEAM_ALIASES.get(team_key)
+    if canonical and (not teams or canonical in teams):
+        return canonical
+
+    if teams:
+        team_lookup = {_team_key(team): team for team in teams}
+        return team_lookup.get(team_key, team_name)
+
+    return canonical or team_name
+
+
+# Function: normalize_college_football_matchup
+def normalize_college_football_matchup(df: pd.DataFrame, home_team: str, away_team: str) -> tuple[str, str]:
+    teams = set(df["homeTeam"]).union(df["awayTeam"])
+    return (
+        normalize_college_football_team_name(home_team, teams),
+        normalize_college_football_team_name(away_team, teams),
+    )
 
 
 # Function: _as_bool
@@ -464,6 +518,8 @@ def transform_college_football_features(
     team_summaries=None,
 ) -> pd.DataFrame:
     teams = set(df["homeTeam"]).union(df["awayTeam"])
+    home_team = normalize_college_football_team_name(home_team, teams)
+    away_team = normalize_college_football_team_name(away_team, teams)
     if home_team not in teams:
         raise ValueError(f"No game history found for home team: {home_team}")
     if away_team not in teams:
@@ -584,7 +640,9 @@ def split_time_holdout(X: pd.DataFrame, y: pd.Series, test_size=0.2):
 # Function: build_team_stats
 def build_team_stats(df: pd.DataFrame, teams: list[str]) -> list[dict]:
     stats = []
+    available_teams = set(df["homeTeam"]).union(df["awayTeam"])
     for team in teams:
+        team = normalize_college_football_team_name(team, available_teams)
         games = _team_games(df, team).tail(10)
         if games.empty:
             stats.append({"team": team, "games": 0})

@@ -18,6 +18,7 @@ try:
         build_team_rankings,
         build_team_stats,
         load_data,
+        normalize_college_football_matchup,
         prepare_dataset,
         print_confidence_filtered_evaluation,
         print_confusion_matrix,
@@ -32,6 +33,7 @@ except ImportError:
         build_team_rankings,
         build_team_stats,
         load_data,
+        normalize_college_football_matchup,
         prepare_dataset,
         print_confidence_filtered_evaluation,
         print_confusion_matrix,
@@ -175,7 +177,9 @@ def build_prediction_features(home_team, away_team, feature_cols, neutral_site=F
 def predict_game(home_team, away_team, neutral_site=False, conference_game=False):
     model, feature_cols, schema = load_combined_artifacts()
     df = load_data(refresh_data=False)
-    input_df = build_prediction_features(
+    home_team, away_team = normalize_college_football_matchup(df, home_team, away_team)
+    input_df = transform_college_football_features(
+        df,
         home_team,
         away_team,
         feature_cols,
@@ -191,6 +195,8 @@ def predict_game(home_team, away_team, neutral_site=False, conference_game=False
     confidence = "High" if max_prob >= 0.75 else "Medium" if max_prob >= 0.60 else "Low"
 
     return {
+        "home_team": home_team,
+        "away_team": away_team,
         "home_win_probability": home_prob,
         "away_win_probability": away_prob,
         "predicted_winner": predicted_winner,
