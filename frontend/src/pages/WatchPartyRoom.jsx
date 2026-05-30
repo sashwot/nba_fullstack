@@ -16,6 +16,26 @@ const PLATFORM_LABELS = {
   prime: 'Prime Video',
 }
 
+// Function: VideoStreamTile
+function VideoStreamTile({ stream, name, muted = false }) {
+  const videoRef = useRef(null)
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.srcObject = stream
+    }
+  }, [stream])
+
+  return (
+    <div style={{ position: 'relative', minHeight: 130, background: '#05070a', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 8, overflow: 'hidden' }}>
+      <video ref={videoRef} autoPlay playsInline muted={muted} style={{ width: '100%', height: '100%', minHeight: 130, objectFit: 'cover', display: 'block' }} />
+      <div style={{ position: 'absolute', left: 8, bottom: 8, maxWidth: 'calc(100% - 16px)', background: 'rgba(0,0,0,0.58)', color: '#fff', borderRadius: 6, padding: '3px 7px', fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {name}
+      </div>
+    </div>
+  )
+}
+
 // Function: WatchPartyRoom
 export default function WatchPartyRoom() {
   const { id } = useParams()
@@ -30,17 +50,23 @@ export default function WatchPartyRoom() {
   const [sharing, setSharing] = useState(false)
   const [remoteActive, setRemoteActive] = useState(false)
   const [screenStatus, setScreenStatus] = useState('idle')
+  const [videoChatActive, setVideoChatActive] = useState(false)
+  const [videoChatLoading, setVideoChatLoading] = useState(false)
+  const [remoteVideoStreams, setRemoteVideoStreams] = useState({})
   const [watchState, setWatchState] = useState({ playing: false, timestamp: '00:00:00', updatedAt: null, hostName: '' })
   const [timestampInput, setTimestampInput] = useState('00:00:00')
   const chatRef = useRef(null)
   const wsRef = useRef(null)
   const peersRef = useRef(new Map())
+  const videoPeersRef = useRef(new Map())
   const localStreamRef = useRef(null)
+  const cameraStreamRef = useRef(null)
   const micStreamRef = useRef(null)
   const localVideoRef = useRef(null)
   const remoteVideoRef = useRef(null)
   const peerIdsRef = useRef([])
   const sharingRef = useRef(false)
+  const videoChatActiveRef = useRef(false)
   const watchStateRef = useRef(watchState)
 
   // Function: showToast
@@ -83,12 +109,18 @@ export default function WatchPartyRoom() {
         if (sharingRef.current && user.id === party.owner_id) {
           await createOffersForPeers(peers)
         }
+        if (videoChatActiveRef.current) {
+          await createVideoOffersForPeers(peers)
+        }
         return
       }
       if (data.type === 'peer-joined') {
         peerIdsRef.current = [...new Set([...peerIdsRef.current, data.peerId])]
         if (sharingRef.current && user.id === party.owner_id) {
           await createOfferForPeer(data.peerId)
+        }
+        if (videoChatActiveRef.current) {
+          await createVideoOfferForPeer(data.peerId)
         }
         if (user.id === party.owner_id && watchStateRef.current.updatedAt) {
           sendSignal({ type: 'watch-sync', ...watchStateRef.current })
@@ -97,6 +129,7 @@ export default function WatchPartyRoom() {
       }
       if (data.type === 'peer-left') {
         closePeer(data.peerId)
+        closeVideoPeer(data.peerId)
         peerIdsRef.current = peerIdsRef.current.filter(peerId => peerId !== data.peerId)
         return
       }
@@ -138,6 +171,28 @@ export default function WatchPartyRoom() {
       if (data.type === 'ice' && data.candidate) {
         const pc = getPeer(data.from)
         await pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(() => {})
+        return
+      }
+      if (data.type === 'video-ended') {
+        closeVideoPeer(data.from)
+        return
+      }
+      if (data.type === 'video-offer' && data.sdp) {
+        const pc = getVideoPeer(data.from)
+        await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
+        const answer = await pc.createAnswer()
+        await pc.setLocalDescription(answer)
+        sendSignal({ type: 'video-answer', target: data.from, sdp: pc.localDescription })
+        return
+      }
+      if (data.type === 'video-answer' && data.sdp) {
+        const pc = videoPeersRef.current.get(data.from)
+        if (pc) await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
+        return
+      }
+      if (data.type === 'video-ice' && data.candidate) {
+        const pc = getVideoPeer(data.from)
+        await pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(() => {})
       }
     }
 
@@ -146,7 +201,9 @@ export default function WatchPartyRoom() {
     return () => {
       ws.close()
       stopShare(false)
+      stopVideoChat(false)
       closeAllPeers()
+      closeAllVideoPeers()
     }
   }, [party, user, id])
 
@@ -157,6 +214,10 @@ export default function WatchPartyRoom() {
   useEffect(() => {
     watchStateRef.current = watchState
   }, [watchState])
+
+  useEffect(() => {
+    videoChatActiveRef.current = videoChatActive
+  }, [videoChatActive])
 
   // Function: send
   const send = async () => {
@@ -323,6 +384,46 @@ export default function WatchPartyRoom() {
     return pc
   }
 
+  // Function: getVideoPeer
+  const getVideoPeer = (peerId) => {
+    if (videoPeersRef.current.has(peerId)) return videoPeersRef.current.get(peerId)
+
+    const pc = new RTCPeerConnection({
+      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+    })
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        sendSignal({ type: 'video-ice', target: peerId, candidate: event.candidate })
+      }
+    }
+
+    pc.ontrack = (event) => {
+      if (event.streams[0]) {
+        setRemoteVideoStreams(prev => ({ ...prev, [peerId]: event.streams[0] }))
+      }
+    }
+
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach(track => pc.addTrack(track, cameraStreamRef.current))
+    }
+
+    videoPeersRef.current.set(peerId, pc)
+    return pc
+  }
+
+  // Function: ensureCameraTracks
+  const ensureCameraTracks = (pc) => {
+    if (!cameraStreamRef.current) return
+
+    cameraStreamRef.current.getTracks().forEach(track => {
+      const hasTrack = pc.getSenders().some(sender => sender.track?.id === track.id)
+      if (!hasTrack) {
+        pc.addTrack(track, cameraStreamRef.current)
+      }
+    })
+  }
+
   // Function: closePeer
   const closePeer = (peerId) => {
     const pc = peersRef.current.get(peerId)
@@ -334,6 +435,25 @@ export default function WatchPartyRoom() {
   const closeAllPeers = () => {
     peersRef.current.forEach(pc => pc.close())
     peersRef.current.clear()
+  }
+
+  // Function: closeVideoPeer
+  const closeVideoPeer = (peerId) => {
+    const pc = videoPeersRef.current.get(peerId)
+    if (pc) pc.close()
+    videoPeersRef.current.delete(peerId)
+    setRemoteVideoStreams(prev => {
+      const next = { ...prev }
+      delete next[peerId]
+      return next
+    })
+  }
+
+  // Function: closeAllVideoPeers
+  const closeAllVideoPeers = () => {
+    videoPeersRef.current.forEach(pc => pc.close())
+    videoPeersRef.current.clear()
+    setRemoteVideoStreams({})
   }
 
   // Function: createOfferForPeer
@@ -353,6 +473,26 @@ export default function WatchPartyRoom() {
   const createOffersForPeers = async (peerIds) => {
     const uniquePeerIds = [...new Set(peerIds)].filter(peerId => peerId !== user?.id)
     await Promise.all(uniquePeerIds.map(peerId => createOfferForPeer(peerId)))
+  }
+
+  // Function: createVideoOfferForPeer
+  const createVideoOfferForPeer = async (peerId) => {
+    const existingPeer = videoPeersRef.current.get(peerId)
+    if (existingPeer && existingPeer.signalingState !== 'stable') {
+      closeVideoPeer(peerId)
+    }
+
+    const pc = getVideoPeer(peerId)
+    ensureCameraTracks(pc)
+    const offer = await pc.createOffer()
+    await pc.setLocalDescription(offer)
+    sendSignal({ type: 'video-offer', target: peerId, sdp: pc.localDescription })
+  }
+
+  // Function: createVideoOffersForPeers
+  const createVideoOffersForPeers = async (peerIds) => {
+    const uniquePeerIds = [...new Set(peerIds)].filter(peerId => peerId !== user?.id)
+    await Promise.all(uniquePeerIds.map(peerId => createVideoOfferForPeer(peerId)))
   }
 
   // Function: startShare
@@ -412,6 +552,48 @@ export default function WatchPartyRoom() {
     if (broadcast) sendSignal({ type: 'screen-ended' })
   }
 
+  // Function: startVideoChat
+  const startVideoChat = async () => {
+    if (videoChatLoading) return
+    setVideoChatLoading(true)
+    try {
+      const socketReady = await waitForScreenSocketOpen()
+      if (!socketReady) {
+        showToast('Room connection is still loading. Try video chat again.')
+        return
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      })
+      cameraStreamRef.current = stream
+      videoChatActiveRef.current = true
+      setVideoChatActive(true)
+      sendSignal({ type: 'video-started' })
+      await createVideoOffersForPeers(peerIdsRef.current)
+    } catch {
+      stopVideoChat(false)
+      showToast('Video chat was not started')
+    } finally {
+      setVideoChatLoading(false)
+    }
+  }
+
+  // Function: stopVideoChat
+  const stopVideoChat = (broadcast = true) => {
+    cameraStreamRef.current?.getTracks().forEach(track => track.stop())
+    cameraStreamRef.current = null
+    videoChatActiveRef.current = false
+    setVideoChatActive(false)
+    closeAllVideoPeers()
+    if (broadcast) sendSignal({ type: 'video-ended' })
+  }
+
   if (loading) {
     return <div style={{ display: 'flex', justifyContent: 'center', padding: '4rem' }}><Spinner /></div>
   }
@@ -421,6 +603,13 @@ export default function WatchPartyRoom() {
   }
 
   const isOwner = user?.id === party.owner_id
+  const getMemberName = (memberId) => {
+    const member = party.members.find(item => item.id === Number(memberId))
+    if (member) return member.name || member.username
+    return `Guest ${memberId}`
+  }
+
+  const remoteVideoEntries = Object.entries(remoteVideoStreams)
   const memberStrip = (
     <div className="watchparty-member-strip" aria-label="Party members">
       {party.members.map(member => (
@@ -474,6 +663,39 @@ export default function WatchPartyRoom() {
           Send
         </button>
       </div>
+    </Card>
+  )
+
+  const videoChatPanel = (
+    <Card style={{ marginBottom: '1rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+        <div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>Video chat</div>
+          <p style={{ color: 'var(--muted)', fontSize: 13 }}>
+            Camera and mic are separate from the host screen share.
+          </p>
+        </div>
+        {videoChatActive ? (
+          <Btn variant="ghost" onClick={() => stopVideoChat()} style={{ color: 'var(--danger)', borderColor: 'rgba(248,81,73,0.3)' }}>Leave Video</Btn>
+        ) : (
+          <Btn onClick={startVideoChat} loading={videoChatLoading}>Start Video</Btn>
+        )}
+      </div>
+
+      {(videoChatActive || remoteVideoEntries.length > 0) ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+          {videoChatActive && cameraStreamRef.current && (
+            <VideoStreamTile stream={cameraStreamRef.current} name={`${user?.username || 'You'} (you)`} muted />
+          )}
+          {remoteVideoEntries.map(([peerId, stream]) => (
+            <VideoStreamTile key={peerId} stream={stream} name={getMemberName(peerId)} />
+          ))}
+        </div>
+      ) : (
+        <div style={{ minHeight: 96, display: 'grid', placeItems: 'center', border: '1px dashed rgba(255,255,255,0.14)', borderRadius: 8, color: 'var(--muted)', fontSize: 13, textAlign: 'center', padding: 16 }}>
+          No active cameras yet.
+        </div>
+      )}
     </Card>
   )
 
@@ -550,6 +772,8 @@ export default function WatchPartyRoom() {
               )}
             </div>
           </Card>
+
+          {videoChatPanel}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, marginBottom: '1rem' }}>
             <Card>
