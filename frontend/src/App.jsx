@@ -15,6 +15,7 @@ const WatchPartyHome = lazy(() => import('./pages/WatchPartyHome'))
 const WatchPartyCreate = lazy(() => import('./pages/WatchPartyCreate'))
 const WatchPartyJoin = lazy(() => import('./pages/WatchPartyJoin'))
 const WatchPartyRoom = lazy(() => import('./pages/WatchPartyRoom'))
+const WatchPartyViewer = lazy(() => import('./pages/WatchPartyViewer'))
 
 // Function: PrivateRoute
 function PrivateRoute({ children }) {
@@ -58,6 +59,7 @@ export default function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login"    element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/watchparty/view" element={<WatchPartyViewer />} />
           <Route element={
             <PrivateRoute>
               <Layout />

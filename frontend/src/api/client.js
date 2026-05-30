@@ -80,6 +80,8 @@ export const listParties = () => api.get('/parties')
 export const getParty = (id) => api.get(`/parties/${id}`)
 // Function: joinParty
 export const joinParty = (invite_code) => api.post('/parties/join', { invite_code })
+// Function: getInviteParty
+export const getInviteParty = (inviteCode) => api.get(`/parties/invite/${encodeURIComponent(inviteCode)}`)
 // Function: deleteParty
 export const deleteParty = (id) => api.delete(`/parties/${id}`)
 // Function: getMessages

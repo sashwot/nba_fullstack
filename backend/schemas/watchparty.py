@@ -38,6 +38,19 @@ class PartyOut(BaseModel):
         from_attributes = True
 
 
+class PartyInviteOut(BaseModel):
+    id: int
+    name: str
+    sport: Sport
+    platform: Platform
+    invite_code: str
+    owner_id: int
+    host_name: str
+
+    class Config:
+        from_attributes = True
+
+
 class JoinParty(BaseModel):
     invite_code: str
 

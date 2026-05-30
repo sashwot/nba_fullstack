@@ -1,6 +1,7 @@
 import random
+import secrets
 import string
-from typing import Dict, List
+from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from jose import JWTError, jwt
@@ -11,11 +12,11 @@ from core.auth import get_current_user
 from core.database import SessionLocal, get_db
 from models.user import User
 from models.watchparty import WatchMessage, WatchParty
-from schemas.watchparty import JoinParty, MessageCreate, MessageOut, PartyCreate, PartyOut, WatchUserOut
+from schemas.watchparty import JoinParty, MessageCreate, MessageOut, PartyCreate, PartyInviteOut, PartyOut, WatchUserOut
 
 router = APIRouter(prefix="/api/parties", tags=["watchparty"])
 settings = get_settings()
-screen_rooms: Dict[int, Dict[int, WebSocket]] = {}
+screen_rooms: Dict[int, Dict[str, WebSocket]] = {}
 
 
 # Function: _gen_invite_code
@@ -37,6 +38,19 @@ def _get_party_or_404(db: Session, party_id: int) -> WatchParty:
 def _require_member(party: WatchParty, user: User) -> None:
     if user.id != party.owner_id and all(member.id != user.id for member in party.members):
         raise HTTPException(status_code=403, detail="Join this party before opening it")
+
+
+# Function: _party_invite_out
+def _party_invite_out(party: WatchParty) -> PartyInviteOut:
+    return PartyInviteOut(
+        id=party.id,
+        name=party.name,
+        sport=party.sport,
+        platform=party.platform,
+        invite_code=party.invite_code,
+        owner_id=party.owner_id,
+        host_name=party.owner.name or party.owner.username,
+    )
 
 
 # Function: create_party
@@ -90,6 +104,15 @@ def join_party(
         db.commit()
         db.refresh(party)
     return party
+
+
+# Function: get_invite_party
+@router.get("/invite/{invite_code}", response_model=PartyInviteOut)
+def get_invite_party(invite_code: str, db: Session = Depends(get_db)):
+    party = db.query(WatchParty).filter(WatchParty.invite_code == invite_code.upper()).first()
+    if not party:
+        raise HTTPException(status_code=404, detail="Invalid invite code")
+    return _party_invite_out(party)
 
 
 # Function: get_party
@@ -201,11 +224,12 @@ async def screen_signal(websocket: WebSocket, party_id: int, token: str = ""):
 
     await websocket.accept()
     room = screen_rooms.setdefault(party_id, {})
-    room[user.id] = websocket
-    peer_ids = [peer_id for peer_id in room.keys() if peer_id != user.id]
+    user_key = str(user.id)
+    room[user_key] = websocket
+    peer_ids = [int(peer_id) if peer_id.isdigit() else peer_id for peer_id in room.keys() if peer_id != user_key]
     await websocket.send_json({"type": "peer-list", "peers": peer_ids, "hostId": party.owner_id})
-    for peer_id, peer_ws in list(room.items()):
-        if peer_id != user.id:
+    for peer_key, peer_ws in list(room.items()):
+        if peer_key != user_key:
             await peer_ws.send_json({"type": "peer-joined", "peerId": user.id, "hostId": party.owner_id})
 
     try:
@@ -214,20 +238,68 @@ async def screen_signal(websocket: WebSocket, party_id: int, token: str = ""):
             message["from"] = user.id
             target = message.get("target")
             if target:
-                target_ws = room.get(int(target))
+                target_ws = room.get(str(target))
                 if target_ws:
                     await target_ws.send_json(message)
             else:
-                for peer_id, peer_ws in list(room.items()):
-                    if peer_id != user.id:
+                for peer_key, peer_ws in list(room.items()):
+                    if peer_key != user_key:
                         await peer_ws.send_json(message)
     except WebSocketDisconnect:
         pass
     finally:
         current_room = screen_rooms.get(party_id, {})
-        current_room.pop(user.id, None)
+        current_room.pop(user_key, None)
         for peer_ws in list(current_room.values()):
             await peer_ws.send_json({"type": "peer-left", "peerId": user.id})
         if not current_room:
             screen_rooms.pop(party_id, None)
+        db.close()
+
+
+# Function: invite_screen_signal
+@router.websocket("/invite/{invite_code}/screen")
+async def invite_screen_signal(websocket: WebSocket, invite_code: str):
+    db = SessionLocal()
+    party = db.query(WatchParty).filter(WatchParty.invite_code == invite_code.upper()).first()
+    if not party:
+        await websocket.close(code=1008)
+        db.close()
+        return
+
+    await websocket.accept()
+    room = screen_rooms.setdefault(party.id, {})
+    guest_id = f"guest-{secrets.token_urlsafe(8)}"
+    room[guest_id] = websocket
+    host_ws = room.get(str(party.owner_id))
+    await websocket.send_json({
+        "type": "peer-list",
+        "peers": [party.owner_id] if host_ws else [],
+        "hostId": party.owner_id,
+        "guestId": guest_id,
+    })
+    if host_ws:
+        await host_ws.send_json({"type": "peer-joined", "peerId": guest_id, "hostId": party.owner_id})
+
+    try:
+        while True:
+            message: Dict[str, Any] = await websocket.receive_json()
+            if message.get("type") not in {"answer", "ice"}:
+                continue
+            if str(message.get("target")) != str(party.owner_id):
+                continue
+            message["from"] = guest_id
+            host_ws = room.get(str(party.owner_id))
+            if host_ws:
+                await host_ws.send_json(message)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        current_room = screen_rooms.get(party.id, {})
+        current_room.pop(guest_id, None)
+        host_ws = current_room.get(str(party.owner_id))
+        if host_ws:
+            await host_ws.send_json({"type": "peer-left", "peerId": guest_id})
+        if not current_room:
+            screen_rooms.pop(party.id, None)
         db.close()

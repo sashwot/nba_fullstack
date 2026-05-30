@@ -184,7 +184,7 @@ export default function WatchPartyRoom() {
 
   // Function: getInviteLink
   const getInviteLink = () => {
-    const url = new URL('/watchparty/join', window.location.origin)
+    const url = new URL('/watchparty/view', window.location.origin)
     url.searchParams.set('code', party.invite_code)
     return url.toString()
   }
@@ -200,7 +200,7 @@ export default function WatchPartyRoom() {
     const inviteLink = getInviteLink()
     const shareData = {
       title: `${party.name} WatchParty`,
-      text: `Join my ${party.name} watch party with code ${party.invite_code}.`,
+      text: `Watch my ${party.name} stream with code ${party.invite_code}.`,
       url: inviteLink,
     }
 
