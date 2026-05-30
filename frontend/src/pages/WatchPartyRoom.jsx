@@ -78,7 +78,11 @@ export default function WatchPartyRoom() {
     ws.onmessage = async (event) => {
       const data = JSON.parse(event.data)
       if (data.type === 'peer-list') {
-        peerIdsRef.current = data.peers || []
+        const peers = data.peers || []
+        peerIdsRef.current = peers
+        if (sharingRef.current && user.id === party.owner_id) {
+          await createOffersForPeers(peers)
+        }
         return
       }
       if (data.type === 'peer-joined') {
@@ -243,6 +247,47 @@ export default function WatchPartyRoom() {
     }
   }
 
+  // Function: waitForScreenSocketOpen
+  const waitForScreenSocketOpen = () => new Promise(resolve => {
+    const ws = wsRef.current
+    if (!ws) {
+      resolve(false)
+      return
+    }
+    if (ws.readyState === WebSocket.OPEN) {
+      resolve(true)
+      return
+    }
+    if (ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED) {
+      resolve(false)
+      return
+    }
+
+    const timeout = window.setTimeout(() => {
+      cleanup()
+      resolve(false)
+    }, 4000)
+
+    const handleOpen = () => {
+      cleanup()
+      resolve(true)
+    }
+    const handleClose = () => {
+      cleanup()
+      resolve(false)
+    }
+    const cleanup = () => {
+      window.clearTimeout(timeout)
+      ws.removeEventListener('open', handleOpen)
+      ws.removeEventListener('close', handleClose)
+      ws.removeEventListener('error', handleClose)
+    }
+
+    ws.addEventListener('open', handleOpen)
+    ws.addEventListener('close', handleClose)
+    ws.addEventListener('error', handleClose)
+  })
+
   // Function: getPeer
   const getPeer = (peerId) => {
     if (peersRef.current.has(peerId)) return peersRef.current.get(peerId)
@@ -293,10 +338,21 @@ export default function WatchPartyRoom() {
 
   // Function: createOfferForPeer
   const createOfferForPeer = async (peerId) => {
+    const existingPeer = peersRef.current.get(peerId)
+    if (existingPeer && existingPeer.signalingState !== 'stable') {
+      closePeer(peerId)
+    }
+
     const pc = getPeer(peerId)
     const offer = await pc.createOffer()
     await pc.setLocalDescription(offer)
     sendSignal({ type: 'offer', target: peerId, sdp: pc.localDescription })
+  }
+
+  // Function: createOffersForPeers
+  const createOffersForPeers = async (peerIds) => {
+    const uniquePeerIds = [...new Set(peerIds)].filter(peerId => peerId !== user?.id)
+    await Promise.all(uniquePeerIds.map(peerId => createOfferForPeer(peerId)))
   }
 
   // Function: startShare
@@ -328,9 +384,16 @@ export default function WatchPartyRoom() {
       } else if (stream.getAudioTracks().length === 0) {
         showToast('Mic audio is sharing. For game audio, share a tab and enable audio.')
       }
+      const socketReady = await waitForScreenSocketOpen()
+      if (!socketReady) {
+        stopShare(false)
+        showToast('Screen share is ready, but the room connection is still loading. Try again.')
+        return
+      }
       sendSignal({ type: 'screen-started' })
-      await Promise.all(peerIdsRef.current.map(peerId => createOfferForPeer(peerId)))
+      await createOffersForPeers(peerIdsRef.current)
     } catch (err) {
+      stopShare(false)
       showToast('Screen share was not started')
     }
   }
