@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { register } from '../api/client'
 import useAuthStore from '../hooks/useAuth'
 import toast from 'react-hot-toast'
@@ -10,6 +10,9 @@ export default function Register() {
   const [loading, setLoading] = useState(false)
   const { setAuth } = useAuthStore()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const redirectParam = searchParams.get('redirect') || '/dashboard'
+  const redirect = redirectParam.startsWith('/') ? redirectParam : '/dashboard'
 
   // Function: handleSubmit
   const handleSubmit = async (e) => {
@@ -19,7 +22,7 @@ export default function Register() {
       const { data } = await register(form)
       setAuth(data.user, data.access_token)
       toast.success(`Welcome, ${data.user.username}!`)
-      navigate('/dashboard')
+      navigate(redirect)
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Registration failed')
     } finally {
@@ -70,7 +73,7 @@ export default function Register() {
 
         <p style={{ marginTop: '1.5rem', fontSize: 13, color: 'var(--muted)', textAlign: 'center' }}>
           Already have an account?{' '}
-          <Link to="/login" style={{ color: 'var(--accent)' }}>Sign in</Link>
+          <Link to={`/login?redirect=${encodeURIComponent(redirect)}`} style={{ color: 'var(--accent)' }}>Sign in</Link>
         </p>
       </div>
     </div>

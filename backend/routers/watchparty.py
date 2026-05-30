@@ -1,7 +1,6 @@
 import random
-import secrets
 import string
-from typing import Any, Dict, List
+from typing import Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from jose import JWTError, jwt
@@ -254,52 +253,4 @@ async def screen_signal(websocket: WebSocket, party_id: int, token: str = ""):
             await peer_ws.send_json({"type": "peer-left", "peerId": user.id})
         if not current_room:
             screen_rooms.pop(party_id, None)
-        db.close()
-
-
-# Function: invite_screen_signal
-@router.websocket("/invite/{invite_code}/screen")
-async def invite_screen_signal(websocket: WebSocket, invite_code: str):
-    db = SessionLocal()
-    party = db.query(WatchParty).filter(WatchParty.invite_code == invite_code.upper()).first()
-    if not party:
-        await websocket.close(code=1008)
-        db.close()
-        return
-
-    await websocket.accept()
-    room = screen_rooms.setdefault(party.id, {})
-    guest_id = f"guest-{secrets.token_urlsafe(8)}"
-    room[guest_id] = websocket
-    host_ws = room.get(str(party.owner_id))
-    await websocket.send_json({
-        "type": "peer-list",
-        "peers": [party.owner_id] if host_ws else [],
-        "hostId": party.owner_id,
-        "guestId": guest_id,
-    })
-    if host_ws:
-        await host_ws.send_json({"type": "peer-joined", "peerId": guest_id, "hostId": party.owner_id})
-
-    try:
-        while True:
-            message: Dict[str, Any] = await websocket.receive_json()
-            if message.get("type") not in {"answer", "ice"}:
-                continue
-            if str(message.get("target")) != str(party.owner_id):
-                continue
-            message["from"] = guest_id
-            host_ws = room.get(str(party.owner_id))
-            if host_ws:
-                await host_ws.send_json(message)
-    except WebSocketDisconnect:
-        pass
-    finally:
-        current_room = screen_rooms.get(party.id, {})
-        current_room.pop(guest_id, None)
-        host_ws = current_room.get(str(party.owner_id))
-        if host_ws:
-            await host_ws.send_json({"type": "peer-left", "peerId": guest_id})
-        if not current_room:
-            screen_rooms.pop(party.id, None)
         db.close()
