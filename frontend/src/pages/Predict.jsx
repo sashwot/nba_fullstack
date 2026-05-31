@@ -177,7 +177,7 @@ export default function Predict() {
       setResult(data)
       if (sport === 'college_football') {
         setCollegeRankings(data.team_rankings || [])
-        setShowRankings(Boolean(data.team_rankings?.length))
+        setShowRankings(false)
       }
       toast.success('Prediction saved!')
     } catch (err) {
