@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
-import { getTeamRankings, predict } from '../api/client'
+import { useState } from 'react'
+import { predict } from '../api/client'
+import { NBA_TEAM_STATS } from '../data/nbaTeamStats'
+import { COLLEGE_FOOTBALL_TEAM_STATS } from '../data/collegeFootballTeamStats'
 import toast from 'react-hot-toast'
 
 const TEAMS = [
@@ -24,38 +26,7 @@ const COLLEGE_FOOTBALL_TEAMS = [
   'Wisconsin',
 ].sort()
 
-const TEAM_STATS = {
-  'Boston Celtics':          { pts:120.6, opp:109.8, ast:27.1, reb:44.4, fg:0.489, fg3:0.388, ft:0.810, tov:13.3, stl:7.7, blk:5.2, pace:100.1, net:9.4,  w:64 },
-  'Oklahoma City Thunder':   { pts:119.0, opp:110.8, ast:27.4, reb:44.0, fg:0.471, fg3:0.380, ft:0.798, tov:13.0, stl:9.3, blk:4.8, pace:102.3, net:6.7,  w:57 },
-  'Denver Nuggets':          { pts:115.5, opp:108.2, ast:30.3, reb:45.2, fg:0.502, fg3:0.371, ft:0.792, tov:12.6, stl:6.8, blk:4.5, pace:97.1,  net:6.9,  w:57 },
-  'Cleveland Cavaliers':     { pts:112.4, opp:106.7, ast:25.4, reb:42.9, fg:0.480, fg3:0.366, ft:0.789, tov:12.7, stl:7.5, blk:5.6, pace:99.0,  net:5.3,  w:48 },
-  'New York Knicks':         { pts:113.2, opp:108.5, ast:26.5, reb:43.8, fg:0.476, fg3:0.360, ft:0.760, tov:12.4, stl:8.1, blk:4.9, pace:97.3,  net:4.5,  w:50 },
-  'Minnesota Timberwolves':  { pts:113.5, opp:107.6, ast:27.6, reb:44.3, fg:0.481, fg3:0.356, ft:0.751, tov:11.9, stl:8.9, blk:5.5, pace:97.5,  net:5.7,  w:56 },
-  'Indiana Pacers':          { pts:123.3, opp:119.0, ast:29.0, reb:43.7, fg:0.488, fg3:0.365, ft:0.773, tov:14.5, stl:7.2, blk:4.3, pace:103.5, net:2.4,  w:47 },
-  'Milwaukee Bucks':         { pts:118.0, opp:114.3, ast:27.2, reb:44.6, fg:0.488, fg3:0.368, ft:0.779, tov:13.1, stl:7.9, blk:5.4, pace:100.2, net:2.5,  w:49 },
-  'Phoenix Suns':            { pts:114.8, opp:112.0, ast:27.7, reb:42.8, fg:0.479, fg3:0.362, ft:0.797, tov:14.4, stl:7.1, blk:5.1, pace:97.8,  net:0.2,  w:49 },
-  'LA Clippers':             { pts:113.4, opp:110.7, ast:27.3, reb:43.5, fg:0.476, fg3:0.375, ft:0.789, tov:13.3, stl:7.3, blk:4.8, pace:99.1,  net:2.2,  w:51 },
-  'Orlando Magic':           { pts:109.6, opp:107.2, ast:24.5, reb:42.3, fg:0.461, fg3:0.344, ft:0.745, tov:12.3, stl:8.8, blk:5.3, pace:96.2,  net:2.3,  w:47 },
-  'Golden State Warriors':   { pts:118.3, opp:116.4, ast:31.0, reb:44.1, fg:0.481, fg3:0.388, ft:0.791, tov:14.9, stl:8.0, blk:4.3, pace:101.5, net:0.2,  w:46 },
-  'Dallas Mavericks':        { pts:117.4, opp:112.3, ast:28.6, reb:44.8, fg:0.483, fg3:0.389, ft:0.786, tov:13.2, stl:7.0, blk:4.6, pace:100.3, net:3.2,  w:50 },
-  'Miami Heat':              { pts:111.1, opp:110.8, ast:26.7, reb:42.5, fg:0.468, fg3:0.361, ft:0.759, tov:12.3, stl:8.6, blk:4.2, pace:96.4,  net:-0.2, w:46 },
-  'Sacramento Kings':        { pts:118.6, opp:117.8, ast:28.6, reb:44.7, fg:0.487, fg3:0.375, ft:0.793, tov:14.8, stl:6.7, blk:4.6, pace:101.1, net:-0.1, w:46 },
-  'Philadelphia 76ers':      { pts:112.8, opp:112.8, ast:27.0, reb:44.2, fg:0.470, fg3:0.358, ft:0.797, tov:13.5, stl:7.3, blk:5.0, pace:96.8,  net:0.0,  w:47 },
-  'LA Lakers':               { pts:114.3, opp:114.4, ast:26.9, reb:43.9, fg:0.479, fg3:0.365, ft:0.785, tov:14.0, stl:7.5, blk:5.2, pace:99.3,  net:-0.2, w:47 },
-  'Houston Rockets':         { pts:113.9, opp:116.7, ast:26.8, reb:43.6, fg:0.468, fg3:0.352, ft:0.768, tov:13.8, stl:8.4, blk:5.0, pace:100.6, net:-2.2, w:41 },
-  'Chicago Bulls':           { pts:111.9, opp:114.9, ast:25.9, reb:44.2, fg:0.468, fg3:0.356, ft:0.785, tov:14.0, stl:7.0, blk:4.5, pace:98.4,  net:-2.8, w:39 },
-  'New Orleans Pelicans':    { pts:112.5, opp:111.7, ast:26.2, reb:43.2, fg:0.476, fg3:0.348, ft:0.781, tov:13.4, stl:8.3, blk:6.0, pace:97.7,  net:0.7,  w:49 },
-  'Utah Jazz':               { pts:117.2, opp:124.5, ast:26.2, reb:43.3, fg:0.462, fg3:0.361, ft:0.767, tov:15.0, stl:7.3, blk:4.4, pace:103.7, net:-5.5, w:31 },
-  'Brooklyn Nets':           { pts:109.0, opp:116.7, ast:24.6, reb:43.4, fg:0.451, fg3:0.349, ft:0.769, tov:14.0, stl:7.5, blk:4.3, pace:98.3,  net:-6.4, w:32 },
-  'Toronto Raptors':         { pts:110.5, opp:121.0, ast:25.5, reb:42.7, fg:0.453, fg3:0.337, ft:0.753, tov:14.2, stl:7.9, blk:4.1, pace:100.7, net:-10.3,w:25 },
-  'Atlanta Hawks':           { pts:118.6, opp:120.4, ast:27.2, reb:45.1, fg:0.485, fg3:0.369, ft:0.786, tov:15.1, stl:7.0, blk:3.9, pace:103.8, net:-0.7, w:36 },
-  'Memphis Grizzlies':       { pts:108.1, opp:116.5, ast:24.6, reb:42.6, fg:0.461, fg3:0.336, ft:0.756, tov:13.1, stl:9.1, blk:5.4, pace:97.0,  net:-7.0, w:27 },
-  'Charlotte Hornets':       { pts:109.7, opp:121.5, ast:25.2, reb:43.4, fg:0.458, fg3:0.340, ft:0.778, tov:14.5, stl:7.0, blk:4.0, pace:101.4, net:-10.8,w:21 },
-  'Portland Trail Blazers':  { pts:111.2, opp:121.6, ast:26.0, reb:43.2, fg:0.459, fg3:0.347, ft:0.770, tov:14.5, stl:7.1, blk:4.2, pace:100.9, net:-10.3,w:21 },
-  'San Antonio Spurs':       { pts:110.7, opp:121.5, ast:25.3, reb:43.9, fg:0.454, fg3:0.337, ft:0.771, tov:15.1, stl:6.9, blk:3.9, pace:99.4,  net:-11.0,w:22 },
-  'Detroit Pistons':         { pts:107.6, opp:119.0, ast:24.7, reb:41.9, fg:0.450, fg3:0.339, ft:0.763, tov:14.9, stl:6.8, blk:4.4, pace:100.2, net:-10.8,w:14 },
-  'Washington Wizards':      { pts:110.0, opp:123.8, ast:24.0, reb:41.8, fg:0.455, fg3:0.337, ft:0.771, tov:15.3, stl:6.6, blk:4.0, pace:102.2, net:-13.1,w:15 },
-}
+const TEAM_STATS = NBA_TEAM_STATS
 
 const confidenceThresholds = [0.50, 0.55, 0.60, 0.65, 0.70, 0.75]
 
@@ -111,7 +82,6 @@ export default function Predict() {
   const [pickThreshold, setPickThreshold] = useState(0.60)
   const [result, setResult]     = useState(null)
   const [loading, setLoading]   = useState(false)
-  const [rankingLoading, setRankingLoading] = useState(false)
   const [collegeRankings, setCollegeRankings] = useState([])
   const [showRankings, setShowRankings] = useState(false)
 
@@ -144,26 +114,28 @@ export default function Predict() {
 
     const h = TEAM_STATS[homeTeam]
     const a = TEAM_STATS[awayTeam]
+    const homeWinPct = h.games ? h.w / h.games : 0
+    const awayWinPct = a.games ? a.w / a.games : 0
     return {
       home_team: homeTeam, away_team: awayTeam,
       sport,
       model_type: modelType,
       NET_RTG_DIFF: h.net - a.net,
-      WIN_PCT_DIFF: (h.w - a.w) / 82,
+      WIN_PCT_DIFF: homeWinPct - awayWinPct,
       FG_PCT_DIFF:  h.fg  - a.fg,
       FG3_PCT_DIFF: h.fg3 - a.fg3,
       PTS_DIFF:     h.pts - a.pts,
       AST_DIFF:     h.ast - a.ast,
       REB_DIFF:     h.reb - a.reb,
       TOV_DIFF:     h.tov - a.tov,
-      STL_DIFF:     h.stl - a.stl,
+      STL_DIFF:     0,
       HOME_ADV: 1.0, REST_DAYS: restDays, IS_BACK_TO_BACK: b2b,
       HOME_NET_RTG: h.net, AWAY_NET_RTG: a.net,
-      HOME_WIN_PCT: h.w/82, AWAY_WIN_PCT: a.w/82,
+      HOME_WIN_PCT: homeWinPct, AWAY_WIN_PCT: awayWinPct,
       HOME_FG_PCT: h.fg, HOME_FG3_PCT: h.fg3,
-      HOME_AST: h.ast, HOME_REB: h.reb, HOME_TOV: h.tov, HOME_STL: h.stl,
+      HOME_AST: h.ast, HOME_REB: h.reb, HOME_TOV: h.tov, HOME_STL: 0,
       AWAY_FG_PCT: a.fg, AWAY_FG3_PCT: a.fg3,
-      AWAY_AST: a.ast, AWAY_REB: a.reb, AWAY_TOV: a.tov, AWAY_STL: a.stl,
+      AWAY_AST: a.ast, AWAY_REB: a.reb, AWAY_TOV: a.tov, AWAY_STL: 0,
     }
   }
 
@@ -191,45 +163,18 @@ export default function Predict() {
   const handleTeamRanking = async () => {
     if (!homeTeam && !awayTeam) return toast.error('Select at least one team')
     if (sport === 'college_football') {
-      setRankingLoading(true)
-      try {
-        const teams = [homeTeam, awayTeam].filter(Boolean)
-        const { data } = await getTeamRankings('college_football', teams)
-        setCollegeRankings(data.rankings || [])
-        setShowRankings(true)
-      } catch (err) {
-        toast.error(err.response?.data?.detail || 'Could not load rankings')
-      } finally {
-        setRankingLoading(false)
-      }
+      const teams = [homeTeam, awayTeam].filter(Boolean)
+      setCollegeRankings(
+        teams
+          .map(team => COLLEGE_FOOTBALL_TEAM_STATS[team])
+          .filter(Boolean)
+      )
+      setShowRankings(true)
       return
     }
 
     setShowRankings(true)
   }
-
-  useEffect(() => {
-    if (sport !== 'college_football') return undefined
-
-    const teams = [homeTeam, awayTeam].filter(Boolean)
-    if (teams.length === 0) {
-      setCollegeRankings([])
-      return undefined
-    }
-
-    let cancelled = false
-    getTeamRankings('college_football', teams)
-      .then(({ data }) => {
-        if (!cancelled) setCollegeRankings(data.rankings || [])
-      })
-      .catch(() => {
-        if (!cancelled) setCollegeRankings([])
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [sport, homeTeam, awayTeam])
 
   const resultHomeTeam = result?.home_team || homeTeam
   const resultAwayTeam = result?.away_team || awayTeam
@@ -257,9 +202,7 @@ export default function Predict() {
 
   // Function: getCollegePreviewStats
   const getCollegePreviewStats = teamName => {
-    const selectedTeams = [homeTeam, awayTeam].filter(Boolean)
-    const selectedIndex = selectedTeams.indexOf(teamName)
-    return selectedIndex >= 0 ? collegeRankings[selectedIndex] : null
+    return COLLEGE_FOOTBALL_TEAM_STATS[teamName] || null
   }
 
   // Function: renderCollegeCompactStats
@@ -270,10 +213,10 @@ export default function Predict() {
     if (!stats) {
       return (
         <div style={compactStatsStyle}>
-          {statRow('Net Rating', 'Loading')}
-          {statRow('Win %', 'Loading')}
-          {statRow('Pts/G', 'Loading')}
-          {statRow('Allowed/G', 'Loading')}
+          {statRow('Net Rating', 'N/A')}
+          {statRow('Win %', 'N/A')}
+          {statRow('Pts/G', 'N/A')}
+          {statRow('Allowed/G', 'N/A')}
         </div>
       )
     }
@@ -317,7 +260,7 @@ export default function Predict() {
           <p style={isCollegeFootball ? collegeFootballSubtitleStyle : nbaSubtitleStyle}>
             {isCollegeFootball
               ? 'Set the field context, compare programs, and let the model call the game.'
-              : 'Compare form, rest, pace, and efficiency before the model calls the winner.'}
+              : 'Compare form, rest, shooting, and efficiency before the model calls the winner.'}
           </p>
         </div>
         <div style={activeSportStyle}>
@@ -362,7 +305,7 @@ export default function Predict() {
                 {sport === 'nba' && homeTeam && TEAM_STATS[homeTeam] && (
                   <div style={compactStatsStyle}>
                     {statRow('Net Rating', TEAM_STATS[homeTeam].net.toFixed(1))}
-                    {statRow('Win %', (TEAM_STATS[homeTeam].w/82*100).toFixed(1) + '%')}
+                    {statRow('Win %', (TEAM_STATS[homeTeam].w/TEAM_STATS[homeTeam].games*100).toFixed(1) + '%')}
                     {statRow('Pts/G', TEAM_STATS[homeTeam].pts.toFixed(1))}
                     {statRow('FG%', (TEAM_STATS[homeTeam].fg*100).toFixed(1) + '%')}
                   </div>
@@ -380,7 +323,7 @@ export default function Predict() {
                 {sport === 'nba' && awayTeam && TEAM_STATS[awayTeam] && (
                   <div style={compactStatsStyle}>
                     {statRow('Net Rating', TEAM_STATS[awayTeam].net.toFixed(1))}
-                    {statRow('Win %', (TEAM_STATS[awayTeam].w/82*100).toFixed(1) + '%')}
+                    {statRow('Win %', (TEAM_STATS[awayTeam].w/TEAM_STATS[awayTeam].games*100).toFixed(1) + '%')}
                     {statRow('Pts/G', TEAM_STATS[awayTeam].pts.toFixed(1))}
                     {statRow('FG%', (TEAM_STATS[awayTeam].fg*100).toFixed(1) + '%')}
                   </div>
@@ -493,13 +436,13 @@ export default function Predict() {
               }}>
               {loading ? 'Running model...' : 'Predict outcome'}
             </button>
-            <button onClick={handleTeamRanking} disabled={rankingLoading || (!homeTeam && !awayTeam)}
+            <button onClick={handleTeamRanking} disabled={!homeTeam && !awayTeam}
               style={{
                 ...secondaryButtonStyle,
                 opacity: homeTeam || awayTeam ? 1 : 0.55,
                 cursor: homeTeam || awayTeam ? 'pointer' : 'not-allowed',
               }}>
-              {rankingLoading ? 'Loading rankings...' : 'Team ranking'}
+              Team ranking
             </button>
           </div>
         </section>
@@ -728,13 +671,10 @@ const buildTeamStatOutput = teamName => {
     REB: stats.reb,
     FG_PCT: stats.fg,
     FG3_PCT: stats.fg3,
-    FT_PCT: stats.ft,
+    FT_RATE: stats.ftRate,
     TOV: stats.tov,
-    STL: stats.stl,
-    BLK: stats.blk,
-    PACE: stats.pace,
     NET_RTG: stats.net,
-    SEASON: '2023-24',
+    SEASON: stats.season,
   }
 }
 
@@ -746,11 +686,8 @@ const teamStatItems = [
   { label: 'REB', key: 'REB', format: value => value.toFixed(1) },
   { label: 'FG%', key: 'FG_PCT', format: value => `${(value * 100).toFixed(1)}%` },
   { label: '3P%', key: 'FG3_PCT', format: value => `${(value * 100).toFixed(1)}%` },
-  { label: 'FT%', key: 'FT_PCT', format: value => `${(value * 100).toFixed(1)}%` },
+  { label: 'FTA/FGA', key: 'FT_RATE', format: value => value.toFixed(3) },
   { label: 'TOV', key: 'TOV', format: value => value.toFixed(1) },
-  { label: 'STL', key: 'STL', format: value => value.toFixed(1) },
-  { label: 'BLK', key: 'BLK', format: value => value.toFixed(1) },
-  { label: 'PACE', key: 'PACE', format: value => value.toFixed(1) },
   { label: 'NET RTG', key: 'NET_RTG', format: value => value.toFixed(1) },
 ]
 

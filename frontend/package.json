@@ -3,6 +3,12 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "generate:nba-stats": "node scripts/generate-nba-team-stats.mjs",
+    "generate:college-football-stats": "node scripts/generate-college-football-team-stats.mjs",
+    "generate:team-stats": "npm run generate:nba-stats && npm run generate:college-football-stats",
+    "prestart": "npm run generate:team-stats",
+    "predev": "npm run generate:team-stats",
+    "prebuild": "npm run generate:team-stats",
     "start": "vite --host 127.0.0.1",
     "dev": "vite",
     "build": "vite build",
