@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getTeamRankings, predict } from '../api/client'
 import toast from 'react-hot-toast'
 
@@ -208,6 +208,29 @@ export default function Predict() {
     setShowRankings(true)
   }
 
+  useEffect(() => {
+    if (sport !== 'college_football') return undefined
+
+    const teams = [homeTeam, awayTeam].filter(Boolean)
+    if (teams.length === 0) {
+      setCollegeRankings([])
+      return undefined
+    }
+
+    let cancelled = false
+    getTeamRankings('college_football', teams)
+      .then(({ data }) => {
+        if (!cancelled) setCollegeRankings(data.rankings || [])
+      })
+      .catch(() => {
+        if (!cancelled) setCollegeRankings([])
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [sport, homeTeam, awayTeam])
+
   const resultHomeTeam = result?.home_team || homeTeam
   const resultAwayTeam = result?.away_team || awayTeam
   const homeProb = result ? Math.round(result.home_win_probability * 100) : 0
@@ -231,6 +254,57 @@ export default function Predict() {
     : collegeRankings.map(team => ({ teamName: team.team, rankings: team }))
   const displayedRankingItems = sport === 'nba' ? rankingItems : collegeFootballRankingItems
   const matchupReady = Boolean(homeTeam && awayTeam)
+
+  // Function: getCollegePreviewStats
+  const getCollegePreviewStats = teamName => {
+    const selectedTeams = [homeTeam, awayTeam].filter(Boolean)
+    const selectedIndex = selectedTeams.indexOf(teamName)
+    return selectedIndex >= 0 ? collegeRankings[selectedIndex] : null
+  }
+
+  // Function: renderCollegeCompactStats
+  const renderCollegeCompactStats = teamName => {
+    if (!teamName) return null
+    const stats = getCollegePreviewStats(teamName)
+
+    if (!stats) {
+      return (
+        <div style={compactStatsStyle}>
+          {statRow('Net Rating', 'Loading')}
+          {statRow('Win %', 'Loading')}
+          {statRow('Pts/G', 'Loading')}
+          {statRow('Allowed/G', 'Loading')}
+        </div>
+      )
+    }
+
+    if (!stats.games) {
+      return (
+        <div style={compactStatsStyle}>
+          {statRow('Net Rating', 'N/A')}
+          {statRow('Win %', 'N/A')}
+          {statRow('Pts/G', 'N/A')}
+          {statRow('Allowed/G', 'N/A')}
+        </div>
+      )
+    }
+
+    const netRating = Number.isFinite(stats.point_diff)
+      ? stats.point_diff > 0 ? `+${stats.point_diff.toFixed(1)}` : stats.point_diff.toFixed(1)
+      : 'N/A'
+    const winPct = Number.isFinite(stats.win_pct) ? `${(stats.win_pct * 100).toFixed(1)}%` : 'N/A'
+    const pointsPerGame = Number.isFinite(stats.avg_points) ? stats.avg_points.toFixed(1) : 'N/A'
+    const allowedPerGame = Number.isFinite(stats.avg_allowed) ? stats.avg_allowed.toFixed(1) : 'N/A'
+
+    return (
+      <div style={compactStatsStyle}>
+        {statRow('Net Rating', netRating)}
+        {statRow('Win %', winPct)}
+        {statRow('Pts/G', pointsPerGame)}
+        {statRow('Allowed/G', allowedPerGame)}
+      </div>
+    )
+  }
 
   return (
     <div className="fade-up" style={{ maxWidth: 1180 }}>
@@ -293,6 +367,7 @@ export default function Predict() {
                     {statRow('FG%', (TEAM_STATS[homeTeam].fg*100).toFixed(1) + '%')}
                   </div>
                 )}
+                {sport === 'college_football' && renderCollegeCompactStats(homeTeam)}
               </div>
 
               <div>
@@ -310,6 +385,7 @@ export default function Predict() {
                     {statRow('FG%', (TEAM_STATS[awayTeam].fg*100).toFixed(1) + '%')}
                   </div>
                 )}
+                {sport === 'college_football' && renderCollegeCompactStats(awayTeam)}
               </div>
             </div>
 
