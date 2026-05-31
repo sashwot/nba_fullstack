@@ -63,6 +63,157 @@ button:disabled {
 
 .fade-up { animation: fadeUp 0.4s ease both; }
 
+.watchparty-home {
+  width: min(100%, 1040px);
+}
+
+.watchparty-home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 20px;
+  min-height: 220px;
+  background:
+    linear-gradient(135deg, rgba(248,81,73,0.24), rgba(88,166,255,0.12) 45%, rgba(240,180,91,0.14)),
+    #111318;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px;
+  padding: clamp(1.2rem, 3vw, 2rem);
+  margin-bottom: 16px;
+  overflow: hidden;
+  position: relative;
+}
+
+.watchparty-home-hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: linear-gradient(90deg, #f85149, #f0b45b, #58a6ff);
+}
+
+.watchparty-home-hero h1 {
+  font-family: var(--font-display);
+  font-size: clamp(42px, 7vw, 72px);
+  line-height: 0.92;
+  color: #fff;
+  margin-top: 14px;
+}
+
+.watchparty-home-hero p {
+  color: var(--text2);
+  font-size: 15px;
+  max-width: 560px;
+  margin-top: 10px;
+}
+
+.watchparty-hero-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.watchparty-home-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.watchparty-home-metrics > div {
+  background: var(--surface);
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.watchparty-home-metrics span {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1;
+}
+
+.watchparty-home-metrics p {
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.watchparty-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.watchparty-section-head span {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.watchparty-section-head p {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+.watchparty-party-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.watchparty-party-card {
+  min-height: 190px;
+  padding: 16px;
+  position: relative;
+}
+
+.watchparty-party-accent {
+  height: 4px;
+  position: absolute;
+  inset: 0 0 auto;
+  background: linear-gradient(90deg, #f85149, #f0b45b, #58a6ff);
+}
+
+.watchparty-party-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.watchparty-party-meta span {
+  color: var(--muted);
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.watchparty-party-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.watchparty-party-footer > span {
+  color: var(--accent2);
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .watchparty-room {
   width: min(100%, 1280px);
   margin: 0 auto;
@@ -76,6 +227,90 @@ button:disabled {
   margin-bottom: 16px;
 }
 
+.watchparty-room-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 16px;
+  align-items: stretch;
+  background:
+    linear-gradient(135deg, rgba(248,81,73,0.16), rgba(88,166,255,0.1) 52%, rgba(240,180,91,0.11)),
+    var(--surface);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+.watchparty-room-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.watchparty-room-kicker > span:last-child {
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: capitalize;
+}
+
+.watchparty-room-hero h1 {
+  font-family: var(--font-display);
+  font-size: clamp(38px, 5vw, 58px);
+  line-height: 0.95;
+  color: #fff;
+}
+
+.watchparty-room-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.watchparty-room-status span {
+  color: var(--text2);
+  background: rgba(255,255,255,0.055);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.watchparty-invite-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(0,0,0,0.18);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.watchparty-invite-panel > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.watchparty-invite-panel strong {
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+}
+
+.watchparty-invite-panel > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .watchparty-theater {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
@@ -85,6 +320,14 @@ button:disabled {
 
 .watchparty-stage {
   min-width: 0;
+}
+
+.watchparty-room-members {
+  background: var(--card);
+  border: 1px solid rgba(255,255,255,0.09);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
 }
 
 .watchparty-chat-rail {
@@ -104,7 +347,9 @@ button:disabled {
 
 .watchparty-screen {
   aspect-ratio: 16 / 9;
-  background: #05070a;
+  background:
+    linear-gradient(135deg, rgba(248,81,73,0.09), transparent 35%),
+    #05070a;
   border-bottom: 1px solid rgba(255,255,255,0.09);
   display: flex;
   align-items: center;
@@ -165,6 +410,19 @@ button:disabled {
 
   .quality-grid {
     grid-template-columns: 1fr !important;
+  }
+
+  .watchparty-home-hero,
+  .watchparty-room-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .watchparty-hero-actions {
+    justify-content: flex-start;
+  }
+
+  .watchparty-invite-panel {
+    min-height: 132px;
   }
 }
 
@@ -251,6 +509,10 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 
+  .watchparty-home-metrics {
+    grid-template-columns: 1fr;
+  }
+
   .watchparty-chat-rail {
     position: static;
   }
@@ -263,5 +525,15 @@ button:disabled {
 @media (max-width: 520px) {
   .app-main {
     padding: 1rem;
+  }
+
+  .watchparty-home-hero,
+  .watchparty-room-hero {
+    padding: 1rem;
+  }
+
+  .watchparty-home-hero h1,
+  .watchparty-room-hero h1 {
+    font-size: 40px;
   }
 }

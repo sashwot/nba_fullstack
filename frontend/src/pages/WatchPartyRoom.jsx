@@ -712,34 +712,50 @@ export default function WatchPartyRoom() {
         )}
       </div>
 
+      <section className="watchparty-room-hero">
+        <div>
+          <div className="watchparty-room-kicker">
+            <LiveDot />
+            <PlatformBadge platform={party.platform} />
+            <span>{party.sport}</span>
+          </div>
+          <h1>{party.name}</h1>
+          <div className="watchparty-room-status">
+            <span>{party.members.length} member{party.members.length !== 1 ? 's' : ''}</span>
+            <span>{screenStatus === 'sharing' ? 'Screen live' : screenStatus === 'host-sharing' ? 'Host screen live' : 'Screen idle'}</span>
+            <span>{videoChatActive || remoteVideoEntries.length > 0 ? 'Video chat active' : 'Video chat idle'}</span>
+          </div>
+        </div>
+        <div className="watchparty-invite-panel">
+          <span>Invite code</span>
+          <strong>{party.invite_code}</strong>
+          <div>
+            <Btn variant="ghost" onClick={copyCode} style={{ padding: '7px 12px', fontSize: 12 }}>Copy Code</Btn>
+            {isOwner && (
+              <Btn onClick={copyInviteLink} style={{ padding: '7px 12px', fontSize: 12 }}>Copy Link</Btn>
+            )}
+          </div>
+        </div>
+      </section>
+
       <div className="watchparty-theater">
         <div className="watchparty-stage">
-          <div style={{ background: 'linear-gradient(135deg, #151629, #111827)', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 8, padding: '1rem', marginBottom: '1rem' }}>
+          <div className="watchparty-room-members">
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, marginBottom: 12, flexWrap: 'wrap' }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
-                  <LiveDot />
-                  <PlatformBadge platform={party.platform} />
-                  <span style={{ color: 'var(--muted)', fontSize: 12 }}>{party.members.length} members · {party.sport}</span>
-                </div>
-                <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 34, lineHeight: 1, fontWeight: 700, color: '#fff', marginBottom: 4 }}>{party.name}</h1>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Room members</div>
+                {memberStrip}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                <div style={{ fontFamily: 'monospace', fontSize: 16, fontWeight: 700, letterSpacing: '0.1em', color: 'var(--text)', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.09)', borderRadius: 8, padding: '6px 10px' }}>{party.invite_code}</div>
-                <Btn variant="ghost" onClick={copyCode} style={{ padding: '7px 12px', fontSize: 12 }}>Copy Code</Btn>
                 {isOwner && (
-                  <>
-                    <Btn onClick={copyInviteLink} style={{ padding: '7px 12px', fontSize: 12 }}>Copy Invite Link</Btn>
-                    <Btn variant="ghost" onClick={shareInviteLink} style={{ padding: '7px 12px', fontSize: 12 }}>Share</Btn>
-                  </>
+                  <Btn variant="ghost" onClick={shareInviteLink} style={{ padding: '7px 12px', fontSize: 12 }}>Share</Btn>
                 )}
               </div>
             </div>
-            {memberStrip}
           </div>
 
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Host screen</div>
-          <Card style={{ marginBottom: '1rem', padding: 0, overflow: 'hidden' }}>
+          <Card style={{ marginBottom: '1rem', padding: 0, overflow: 'hidden', borderColor: screenStatus === 'host-sharing' || screenStatus === 'sharing' ? 'rgba(88,166,255,0.42)' : 'rgba(255,255,255,0.09)' }}>
             <div className="watchparty-screen">
               {isOwner ? (
                 <video ref={localVideoRef} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'contain', display: sharing ? 'block' : 'none' }} />
