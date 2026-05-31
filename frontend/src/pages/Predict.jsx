@@ -208,6 +208,8 @@ export default function Predict() {
     setShowRankings(true)
   }
 
+  const resultHomeTeam = result?.home_team || homeTeam
+  const resultAwayTeam = result?.away_team || awayTeam
   const homeProb = result ? Math.round(result.home_win_probability * 100) : 0
   const awayProb = result ? Math.round(result.away_win_probability * 100) : 0
   const confidenceScore = result ? Math.max(result.home_win_probability, result.away_win_probability) : 0
@@ -222,6 +224,8 @@ export default function Predict() {
   const selectedRankings = sport === 'nba' ? [homeTeam, awayTeam]
     .filter(Boolean)
     .map(teamName => ({ teamName, rankings: buildTeamRankings(teamName) })) : []
+  const isNBA = sport === 'nba'
+  const isCollegeFootball = sport === 'college_football'
   const displayedRankings = sport === 'nba'
     ? selectedRankings
     : collegeRankings.map(team => ({ teamName: team.team, rankings: team }))
@@ -230,11 +234,17 @@ export default function Predict() {
 
   return (
     <div className="fade-up" style={{ maxWidth: 1180 }}>
-      <div style={pageHeaderStyle}>
+      <div style={isCollegeFootball ? collegeFootballHeaderStyle : nbaHeaderStyle}>
         <div>
-          <div style={sectionLabel}>Prediction workspace</div>
-          <h1 style={pageTitleStyle}>Build a matchup</h1>
-          <p style={pageSubtitleStyle}>Choose teams, set the model context, then run one clean prediction.</p>
+          <div style={sectionLabel}>{isCollegeFootball ? 'Saturday model board' : 'Hardwood model board'}</div>
+          <h1 style={isCollegeFootball ? collegeFootballTitleStyle : nbaTitleStyle}>
+            {isCollegeFootball ? 'College football matchup' : 'NBA matchup'}
+          </h1>
+          <p style={isCollegeFootball ? collegeFootballSubtitleStyle : nbaSubtitleStyle}>
+            {isCollegeFootball
+              ? 'Set the field context, compare programs, and let the model call the game.'
+              : 'Compare form, rest, pace, and efficiency before the model calls the winner.'}
+          </p>
         </div>
         <div style={activeSportStyle}>
           <span style={{ color: 'var(--muted)', fontSize: 12 }}>Active sport</span>
@@ -302,10 +312,48 @@ export default function Predict() {
                 )}
               </div>
             </div>
+
+            {isCollegeFootball && (
+              <div style={collegeMatchupBoardStyle}>
+                <div style={collegeTeamPanelStyle(Boolean(homeTeam), 'home')}>
+                  <span>Home</span>
+                  <strong>{homeTeam || 'Choose home team'}</strong>
+                  <small>{neutralSite ? 'Neutral field' : 'Home crowd edge'}</small>
+                </div>
+                <div style={collegeVsStyle}>VS</div>
+                <div style={collegeTeamPanelStyle(Boolean(awayTeam), 'away')}>
+                  <span>Away</span>
+                  <strong>{awayTeam || 'Choose away team'}</strong>
+                  <small>{conferenceGame ? 'Conference pressure' : 'Non-conference look'}</small>
+                </div>
+              </div>
+            )}
+            {isNBA && (
+              <div style={nbaMatchupBoardStyle}>
+                <div style={nbaTeamPanelStyle(Boolean(homeTeam), 'home')}>
+                  <span>Home</span>
+                  <strong>{homeTeam || 'Choose home team'}</strong>
+                  <small>{homeTeam && TEAM_STATS[homeTeam] ? `${TEAM_STATS[homeTeam].w} wins · ${TEAM_STATS[homeTeam].net > 0 ? '+' : ''}${TEAM_STATS[homeTeam].net.toFixed(1)} net` : 'Home court applied'}</small>
+                </div>
+                <div style={nbaVsStyle}>VS</div>
+                <div style={nbaTeamPanelStyle(Boolean(awayTeam), 'away')}>
+                  <span>Away</span>
+                  <strong>{awayTeam || 'Choose away team'}</strong>
+                  <small>{awayTeam && TEAM_STATS[awayTeam] ? `${TEAM_STATS[awayTeam].w} wins · ${TEAM_STATS[awayTeam].pts.toFixed(1)} PPG` : 'Road team profile'}</small>
+                </div>
+              </div>
+            )}
           </div>
 
           <div style={cardStyle}>
-            <div style={sectionLabel}>Model context</div>
+            <div style={sectionHeaderStyle}>
+              <div>
+                <div style={sectionLabel}>Model context</div>
+                <div style={{ color: 'var(--muted)', fontSize: 13 }}>
+                  {isCollegeFootball ? 'Tune the game environment before the model snap.' : 'Tune rest and schedule pressure before tipoff.'}
+                </div>
+              </div>
+            </div>
             <div style={contextGridStyle}>
               <div>
                 <div style={fieldLabelStyle}>Model</div>
@@ -318,28 +366,32 @@ export default function Predict() {
                 <>
                   <div>
                     <div style={fieldLabelStyle}>Rest days</div>
-                    <select value={restDays} onChange={e => setRestDays(Number(e.target.value))} style={selectStyle}>
-                      {[0,1,2,3,4,5].map(d => <option key={d} value={d}>{d} day{d !== 1 ? 's' : ''}</option>)}
-                    </select>
+                    <div style={nbaRestGridStyle}>
+                      {[0,1,2,3,4,5].map(d => (
+                        <button key={d} type="button" onClick={() => { setRestDays(d); setResult(null) }} style={nbaRestButtonStyle(restDays === d)}>
+                          {d}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   <div>
                     <div style={fieldLabelStyle}>Back-to-back</div>
-                    <select value={b2b} onChange={e => setB2b(Number(e.target.value))} style={selectStyle}>
-                      <option value={0}>No</option>
-                      <option value={1}>Yes</option>
-                    </select>
+                    <button type="button" onClick={() => { setB2b(b2b ? 0 : 1); setResult(null) }} style={nbaToggleStyle(Boolean(b2b))}>
+                      <span>{b2b ? 'Yes' : 'No'}</span>
+                      <strong>{b2b ? 'Schedule load' : 'Normal rest'}</strong>
+                    </button>
                   </div>
                 </>
               ) : (
                 <>
-                  <label style={checkboxLabelStyle}>
-                    <input type="checkbox" checked={neutralSite} onChange={e => { setNeutralSite(e.target.checked); setResult(null) }} />
-                    Neutral site
-                  </label>
-                  <label style={checkboxLabelStyle}>
-                    <input type="checkbox" checked={conferenceGame} onChange={e => { setConferenceGame(e.target.checked); setResult(null) }} />
-                    Conference game
-                  </label>
+                  <button type="button" onClick={() => { setNeutralSite(!neutralSite); setResult(null) }} style={collegeToggleStyle(neutralSite)}>
+                    <span>Neutral site</span>
+                    <strong>{neutralSite ? 'On' : 'Off'}</strong>
+                  </button>
+                  <button type="button" onClick={() => { setConferenceGame(!conferenceGame); setResult(null) }} style={collegeToggleStyle(conferenceGame)}>
+                    <span>Conference game</span>
+                    <strong>{conferenceGame ? 'On' : 'Off'}</strong>
+                  </button>
                 </>
               )}
               <div>
@@ -381,6 +433,20 @@ export default function Predict() {
             <div style={sectionLabel}>Result</div>
             {result ? (
               <>
+                {isNBA && (
+                  <div style={nbaResultBannerStyle}>
+                    <span>Projected winner</span>
+                    <strong>{result.predicted_winner}</strong>
+                    <p>{resultHomeTeam} {homeProb}% · {resultAwayTeam} {awayProb}%</p>
+                  </div>
+                )}
+                {isCollegeFootball && (
+                  <div style={collegeResultBannerStyle}>
+                    <span>Projected winner</span>
+                    <strong>{result.predicted_winner}</strong>
+                    <p>{resultHomeTeam} {homeProb}% · {resultAwayTeam} {awayProb}%</p>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, marginBottom: '1rem' }}>
                   <div>
                     <div style={winnerTitleStyle}>{result.predicted_winner} win</div>
@@ -395,14 +461,14 @@ export default function Predict() {
 
                 <div style={{ marginBottom: '1rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 8, gap: 12 }}>
-                    <span style={{ fontWeight: 700 }}>{homeTeam}</span>
+                    <span style={{ fontWeight: 700 }}>{resultHomeTeam}</span>
                     <span>{homeProb}%</span>
                   </div>
                   <div style={{ height: 12, background: 'var(--surface)', borderRadius: 6, overflow: 'hidden', marginBottom: 8 }}>
                     <div style={{ height: '100%', width: `${homeProb}%`, background: 'var(--accent)', borderRadius: 6, transition: 'width 0.6s ease' }} />
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: 13, gap: 12 }}>
-                    <span>{awayTeam}</span>
+                    <span>{resultAwayTeam}</span>
                     <span>{awayProb}%</span>
                   </div>
                 </div>
@@ -467,12 +533,21 @@ export default function Predict() {
       {result && (
         <div className="fade-up" style={{ ...cardStyle, marginTop: 16 }}>
           {sport === 'college_football' && (
-            <div style={{ marginBottom: '1.25rem' }}>
+            <div style={collegeContextStripStyle}>
               <div style={{ ...sectionLabel, marginBottom: 12 }}>Game context</div>
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', color: 'var(--muted)', fontSize: 13 }}>
-                <span>Sport: College Football</span>
-                <span>Neutral site: {neutralSite ? 'Yes' : 'No'}</span>
-                <span>Conference game: {conferenceGame ? 'Yes' : 'No'}</span>
+              <div style={collegeContextGridStyle}>
+                <div>
+                  <span>Sport</span>
+                  <strong>College Football</strong>
+                </div>
+                <div>
+                  <span>Site</span>
+                  <strong>{neutralSite ? 'Neutral' : 'Home field'}</strong>
+                </div>
+                <div>
+                  <span>Stakes</span>
+                  <strong>{conferenceGame ? 'Conference' : 'Non-conference'}</strong>
+                </div>
               </div>
             </div>
           )}
@@ -482,10 +557,20 @@ export default function Predict() {
               <div style={{ ...sectionLabel, marginBottom: 12 }}>Team stats</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
                 {collegeFootballStats.map(team => (
-                  <div key={team.team} style={teamStatsCardStyle}>
+                  <div key={team.team} style={collegeTeamStatsCardStyle}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
-                      <div style={{ fontWeight: 700, fontSize: 15 }}>{team.team}</div>
-                      <div style={{ color: 'var(--muted)', fontSize: 12 }}>{team.games} games</div>
+                      <div>
+                        <div style={{ fontFamily: 'var(--font-display)', fontSize: 28, lineHeight: 1 }}>{team.team}</div>
+                        <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4 }}>{team.games} recent games</div>
+                      </div>
+                      <div style={collegeRecordBadgeStyle}>{formatCollegeValue(team.win_pct, value => `${(value * 100).toFixed(0)}%`)}</div>
+                    </div>
+                    <div style={collegeStatLineStyle}>
+                      <span>Scoring margin</span>
+                      <strong>{formatCollegeValue(team.point_diff, value => value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1))}</strong>
+                    </div>
+                    <div style={collegeBarTrackStyle}>
+                      <div style={{ ...collegeBarFillStyle, width: `${Math.min(100, Math.max(4, Math.abs(team.point_diff || 0) * 8))}%` }} />
                     </div>
                     <div style={statsGridStyle}>
                       {collegeFootballStatItems.map(({ label, key, format }) => (
@@ -502,13 +587,40 @@ export default function Predict() {
           )}
 
           {sport === 'nba' && <div>
-            <div style={{ ...sectionLabel, marginBottom: 12 }}>Output stats</div>
+            <div style={nbaContextStripStyle}>
+              <div style={{ ...sectionLabel, marginBottom: 12 }}>Game context</div>
+              <div style={collegeContextGridStyle}>
+                <div>
+                  <span>Sport</span>
+                  <strong>NBA</strong>
+                </div>
+                <div>
+                  <span>Rest</span>
+                  <strong>{restDays} day{restDays !== 1 ? 's' : ''}</strong>
+                </div>
+                <div>
+                  <span>Schedule</span>
+                  <strong>{b2b ? 'Back-to-back' : 'Standard'}</strong>
+                </div>
+              </div>
+            </div>
+            <div style={{ ...sectionLabel, marginBottom: 12 }}>Team stats</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
               {matchupStats.map(team => (
-                <div key={team.TEAM} style={teamStatsCardStyle}>
+                <div key={team.TEAM} style={nbaTeamStatsCardStyle}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
-                    <div style={{ fontWeight: 700, fontSize: 15 }}>{team.TEAM}</div>
-                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>{team.SEASON}</div>
+                    <div>
+                      <div style={{ fontFamily: 'var(--font-display)', fontSize: 28, lineHeight: 1 }}>{team.TEAM}</div>
+                      <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4 }}>{team.SEASON}</div>
+                    </div>
+                    <div style={nbaRecordBadgeStyle}>{team.W} W</div>
+                  </div>
+                  <div style={nbaStatLineStyle}>
+                    <span>Net rating</span>
+                    <strong>{team.NET_RTG > 0 ? '+' : ''}{team.NET_RTG.toFixed(1)}</strong>
+                  </div>
+                  <div style={nbaBarTrackStyle}>
+                    <div style={{ ...nbaBarFillStyle, width: `${Math.min(100, Math.max(4, Math.abs(team.NET_RTG || 0) * 8))}%` }} />
                   </div>
                   <div style={statsGridStyle}>
                     {teamStatItems.map(({ label, key, format }) => (
@@ -653,6 +765,24 @@ const pageHeaderStyle = {
   flexWrap: 'wrap',
 }
 
+const nbaHeaderStyle = {
+  ...pageHeaderStyle,
+  background:
+    'linear-gradient(135deg, rgba(248,81,73,0.18), rgba(88,166,255,0.14) 52%, rgba(230,237,243,0.06)), var(--card)',
+  border: '1px solid rgba(255,255,255,0.10)',
+  borderRadius: 8,
+  padding: '1.25rem',
+}
+
+const collegeFootballHeaderStyle = {
+  ...pageHeaderStyle,
+  background:
+    'linear-gradient(135deg, rgba(46,160,67,0.18), rgba(240,180,91,0.12) 52%, rgba(88,166,255,0.08)), var(--card)',
+  border: '1px solid rgba(255,255,255,0.10)',
+  borderRadius: 8,
+  padding: '1.25rem',
+}
+
 const pageTitleStyle = {
   fontFamily: 'var(--font-display)',
   fontSize: 38,
@@ -660,10 +790,34 @@ const pageTitleStyle = {
   color: 'var(--text)',
 }
 
+const nbaTitleStyle = {
+  ...pageTitleStyle,
+  fontSize: 46,
+  color: '#fff',
+}
+
+const collegeFootballTitleStyle = {
+  ...pageTitleStyle,
+  fontSize: 46,
+  color: '#fff',
+}
+
 const pageSubtitleStyle = {
   color: 'var(--muted)',
   fontSize: 14,
   marginTop: 8,
+}
+
+const nbaSubtitleStyle = {
+  ...pageSubtitleStyle,
+  color: 'var(--text2)',
+  maxWidth: 560,
+}
+
+const collegeFootballSubtitleStyle = {
+  ...pageSubtitleStyle,
+  color: 'var(--text2)',
+  maxWidth: 560,
 }
 
 const activeSportStyle = {
@@ -808,6 +962,106 @@ const compactStatsStyle = {
   borderRadius: 8,
   padding: '0.35rem 0.65rem',
 }
+const nbaMatchupBoardStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) 56px minmax(0, 1fr)',
+  alignItems: 'stretch',
+  gap: 10,
+  marginTop: 16,
+}
+// Function: nbaTeamPanelStyle
+const nbaTeamPanelStyle = (active, side) => ({
+  minHeight: 112,
+  display: 'flex',
+  flexDirection: 'column',
+  justifyContent: 'space-between',
+  background: active
+    ? side === 'home'
+      ? 'linear-gradient(135deg, rgba(248,81,73,0.20), rgba(255,255,255,0.04))'
+      : 'linear-gradient(135deg, rgba(88,166,255,0.20), rgba(255,255,255,0.04))'
+    : 'var(--surface)',
+  border: `1px solid ${active ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.09)'}`,
+  borderRadius: 8,
+  padding: '0.9rem',
+})
+const nbaVsStyle = {
+  display: 'grid',
+  placeItems: 'center',
+  color: 'var(--muted)',
+  fontWeight: 900,
+  background: 'radial-gradient(circle at center, rgba(248,81,73,0.22), transparent 54%), var(--surface)',
+  border: '1px solid rgba(255,255,255,0.09)',
+  borderRadius: 8,
+}
+const nbaRestGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+  gap: 6,
+}
+const nbaRestButtonStyle = active => ({
+  minHeight: 42,
+  background: active ? 'rgba(248,81,73,0.18)' : 'var(--surface)',
+  border: `1px solid ${active ? 'rgba(248,81,73,0.55)' : 'rgba(255,255,255,0.12)'}`,
+  borderRadius: 8,
+  color: active ? '#ff8580' : 'var(--text)',
+  fontWeight: 800,
+})
+const nbaToggleStyle = active => ({
+  width: '100%',
+  minHeight: 42,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 10,
+  padding: '0 0.85rem',
+  background: active ? 'rgba(248,81,73,0.18)' : 'var(--surface)',
+  border: `1px solid ${active ? 'rgba(248,81,73,0.55)' : 'rgba(255,255,255,0.12)'}`,
+  borderRadius: 8,
+  color: active ? '#ff8580' : 'var(--text)',
+})
+const collegeMatchupBoardStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) 56px minmax(0, 1fr)',
+  alignItems: 'stretch',
+  gap: 10,
+  marginTop: 16,
+}
+// Function: collegeTeamPanelStyle
+const collegeTeamPanelStyle = (active, side) => ({
+  minHeight: 112,
+  display: 'flex',
+  flexDirection: 'column',
+  justifyContent: 'space-between',
+  background: active
+    ? side === 'home'
+      ? 'linear-gradient(135deg, rgba(46,160,67,0.20), rgba(255,255,255,0.04))'
+      : 'linear-gradient(135deg, rgba(88,166,255,0.18), rgba(255,255,255,0.04))'
+    : 'var(--surface)',
+  border: `1px solid ${active ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.09)'}`,
+  borderRadius: 8,
+  padding: '0.9rem',
+})
+const collegeVsStyle = {
+  display: 'grid',
+  placeItems: 'center',
+  color: 'var(--muted)',
+  fontWeight: 900,
+  background: 'repeating-linear-gradient(90deg, rgba(255,255,255,0.08) 0 1px, transparent 1px 12px), var(--surface)',
+  border: '1px solid rgba(255,255,255,0.09)',
+  borderRadius: 8,
+}
+const collegeToggleStyle = active => ({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 10,
+  minHeight: 42,
+  padding: '0 0.85rem',
+  background: active ? 'rgba(46,160,67,0.16)' : 'var(--surface)',
+  border: `1px solid ${active ? 'rgba(46,160,67,0.55)' : 'rgba(255,255,255,0.12)'}`,
+  borderRadius: 8,
+  color: active ? '#7ee787' : 'var(--text)',
+})
 // Function: matchupStatusStyle
 const matchupStatusStyle = ready => ({
   color: ready ? 'var(--accent)' : 'var(--muted)',
@@ -843,6 +1097,109 @@ const teamStatsCardStyle = {
   border: '1px solid rgba(255,255,255,0.09)',
   borderRadius: 8,
   padding: '1rem',
+}
+const nbaResultBannerStyle = {
+  background:
+    'linear-gradient(135deg, rgba(248,81,73,0.20), rgba(88,166,255,0.12)), var(--surface)',
+  border: '1px solid rgba(255,255,255,0.12)',
+  borderRadius: 8,
+  padding: '1rem',
+  marginBottom: '1rem',
+}
+const nbaContextStripStyle = {
+  marginBottom: '1.25rem',
+  background: 'rgba(255,255,255,0.03)',
+  border: '1px solid rgba(255,255,255,0.09)',
+  borderRadius: 8,
+  padding: '1rem',
+}
+const nbaTeamStatsCardStyle = {
+  ...teamStatsCardStyle,
+  background: 'linear-gradient(135deg, rgba(248,81,73,0.10), rgba(88,166,255,0.06)), var(--surface)',
+}
+const nbaRecordBadgeStyle = {
+  alignSelf: 'flex-start',
+  color: '#ff8580',
+  background: 'rgba(248,81,73,0.14)',
+  border: '1px solid rgba(248,81,73,0.38)',
+  borderRadius: 999,
+  padding: '4px 9px',
+  fontSize: 12,
+  fontWeight: 800,
+}
+const nbaStatLineStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: 12,
+  color: 'var(--muted)',
+  fontSize: 13,
+  marginBottom: 8,
+}
+const nbaBarTrackStyle = {
+  height: 7,
+  background: 'rgba(255,255,255,0.08)',
+  borderRadius: 999,
+  overflow: 'hidden',
+  marginBottom: 14,
+}
+const nbaBarFillStyle = {
+  height: '100%',
+  background: 'linear-gradient(90deg, #f85149, #58a6ff)',
+  borderRadius: 999,
+}
+const collegeResultBannerStyle = {
+  background:
+    'linear-gradient(135deg, rgba(46,160,67,0.20), rgba(240,180,91,0.10)), var(--surface)',
+  border: '1px solid rgba(255,255,255,0.12)',
+  borderRadius: 8,
+  padding: '1rem',
+  marginBottom: '1rem',
+}
+const collegeContextStripStyle = {
+  marginBottom: '1.25rem',
+  background: 'rgba(255,255,255,0.03)',
+  border: '1px solid rgba(255,255,255,0.09)',
+  borderRadius: 8,
+  padding: '1rem',
+}
+const collegeContextGridStyle = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+  gap: 10,
+}
+const collegeTeamStatsCardStyle = {
+  ...teamStatsCardStyle,
+  background: 'linear-gradient(135deg, rgba(46,160,67,0.10), rgba(255,255,255,0.03)), var(--surface)',
+}
+const collegeRecordBadgeStyle = {
+  alignSelf: 'flex-start',
+  color: '#7ee787',
+  background: 'rgba(46,160,67,0.14)',
+  border: '1px solid rgba(46,160,67,0.38)',
+  borderRadius: 999,
+  padding: '4px 9px',
+  fontSize: 12,
+  fontWeight: 800,
+}
+const collegeStatLineStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: 12,
+  color: 'var(--muted)',
+  fontSize: 13,
+  marginBottom: 8,
+}
+const collegeBarTrackStyle = {
+  height: 7,
+  background: 'rgba(255,255,255,0.08)',
+  borderRadius: 999,
+  overflow: 'hidden',
+  marginBottom: 14,
+}
+const collegeBarFillStyle = {
+  height: '100%',
+  background: 'linear-gradient(90deg, #2ea043, #f0b45b)',
+  borderRadius: 999,
 }
 const statsGridStyle = {
   display: 'grid',

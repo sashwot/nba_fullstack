@@ -55,6 +55,8 @@ COLLEGE_FOOTBALL_TEAM_ALIASES = {
     "army": "Army West Point",
     "army black knights": "Army West Point",
     "boise state": "Boise St.",
+    "florida state": "Florida St.",
+    "fsu": "Florida St.",
     "iowa state": "Iowa St.",
     "kansas state": "Kansas St.",
     "miami": "Miami (FL)",
